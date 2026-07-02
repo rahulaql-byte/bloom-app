@@ -1,0 +1,207 @@
+"""
+app.py — Bloom Flask backend.
+
+Routes:
+  GET  /health
+  POST /api/create-bloom
+  GET  /api/flowers
+  GET  /api/flowers/<id>
+  POST /api/flowers/cleanup
+
+DATABASE_URL falls back to local SQLite when unset.
+postgres:// is normalized to postgresql:// for Neon/Railway compatibility.
+"""
+
+import os
+import random
+import uuid
+from datetime import datetime, timezone
+
+from dotenv import load_dotenv
+
+load_dotenv()  # picks up .env for local dev; no-op in production
+
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+from flask_sqlalchemy import SQLAlchemy
+
+from ai_pipeline import generate_flower_image, generate_haiku
+from classifier import classify_emotion
+
+# ── App setup ────────────────────────────────────────────────────────────────
+
+app = Flask(__name__)
+
+# ── Database ─────────────────────────────────────────────────────────────────
+
+_db_url = os.environ.get(
+    "DATABASE_URL",
+    "sqlite:///" + os.path.join(os.path.dirname(os.path.abspath(__file__)), "bloom.db"),
+)
+# Neon / Railway hand back the legacy postgres:// scheme; SQLAlchemy needs postgresql://
+if _db_url.startswith("postgres://"):
+    _db_url = _db_url.replace("postgres://", "postgresql://", 1)
+
+app.config["SQLALCHEMY_DATABASE_URI"] = _db_url
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
+
+# ── CORS ─────────────────────────────────────────────────────────────────────
+
+_frontend_url = os.environ.get("FRONTEND_URL", "*")
+if _frontend_url == "*":
+    CORS(app)
+else:
+    CORS(app, origins=[_frontend_url])
+
+# ── Model ─────────────────────────────────────────────────────────────────────
+
+
+class Flower(db.Model):
+    __tablename__ = "flowers"
+
+    id               = db.Column(db.String(36), primary_key=True,
+                                 default=lambda: str(uuid.uuid4()))
+    created_at       = db.Column(db.DateTime(timezone=True),
+                                 default=lambda: datetime.now(timezone.utc), nullable=False)
+    emotion_text     = db.Column(db.Text, nullable=False)
+    haiku            = db.Column(db.Text, nullable=False)
+    emotion_type     = db.Column(db.String(50), nullable=False, default="contentment")
+    flower_image_url = db.Column(db.Text, nullable=False)
+    max_age_hours    = db.Column(db.Float, default=168.0, nullable=False)
+    position_x       = db.Column(db.Float, nullable=False)
+    position_y       = db.Column(db.Float, nullable=False)
+    position_z       = db.Column(db.Float, nullable=False)
+    session_id       = db.Column(db.String(255), nullable=True)
+
+    # ── Computed properties (never stored) ──────────────────────────────────
+
+    @property
+    def age_hours(self) -> float:
+        now = datetime.now(timezone.utc)
+        created = self.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        return (now - created).total_seconds() / 3600.0
+
+    @property
+    def age_progress(self) -> float:
+        """Clamped 0-1. Derived from age_hours / max_age_hours each read."""
+        return min(1.0, max(0.0, self.age_hours / self.max_age_hours))
+
+    @property
+    def is_dead(self) -> bool:
+        return self.age_progress >= 1.0
+
+    def to_dict(self) -> dict:
+        return {
+            "id":               self.id,
+            "created_at":       self.created_at.isoformat(),
+            "emotion_text":     self.emotion_text,
+            "haiku":            self.haiku,
+            "emotion_type":     self.emotion_type,
+            "flower_image_url": self.flower_image_url,
+            "max_age_hours":    self.max_age_hours,
+            "position": {
+                "x": self.position_x,
+                "y": self.position_y,
+                "z": self.position_z,
+            },
+            "age_hours":    round(self.age_hours, 4),
+            "age_progress": round(self.age_progress, 6),
+            "is_dead":      self.is_dead,
+            "session_id":   self.session_id,
+        }
+
+
+# Create tables on first run (SQLite locally; Neon in prod handles migrations)
+with app.app_context():
+    db.create_all()
+
+# ── Routes ────────────────────────────────────────────────────────────────────
+
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok"})
+
+
+@app.post("/api/create-bloom")
+def create_bloom():
+    data = request.get_json(silent=True) or {}
+    emotion_text = (data.get("emotion_text") or "").strip()
+
+    # Validation — must happen before any AI call
+    if not emotion_text:
+        return jsonify({"error": "emotion_text is required and cannot be empty"}), 400
+    if len(emotion_text) > 500:
+        return jsonify({"error": "emotion_text must be 500 characters or fewer"}), 400
+
+    session_id    = data.get("session_id")
+    max_age_hours = float(data.get("max_age_hours", 168.0))
+
+    # Stage 1 — haiku
+    try:
+        haiku = generate_haiku(emotion_text)
+    except Exception as exc:
+        app.logger.error("Haiku generation failed: %s", exc)
+        return jsonify({"error": f"Haiku generation failed: {exc}"}), 502
+
+    # Stage 2 — flower image (only reached if haiku succeeded)
+    try:
+        flower_image_url = generate_flower_image(haiku)
+    except Exception as exc:
+        app.logger.error("Image generation failed: %s", exc)
+        return jsonify({"error": f"Image generation failed: {exc}"}), 502
+
+    # Classify emotion (local, no API call)
+    emotion_type = classify_emotion(f"{emotion_text} {haiku}")
+
+    flower = Flower(
+        emotion_text     = emotion_text,
+        haiku            = haiku,
+        emotion_type     = emotion_type,
+        flower_image_url = flower_image_url,
+        max_age_hours    = max_age_hours,
+        position_x       = random.uniform(-10, 10),
+        position_y       = random.uniform(-5, 5),
+        position_z       = random.uniform(15, 30),
+        session_id       = session_id,
+    )
+    db.session.add(flower)
+    db.session.commit()
+
+    return jsonify(flower.to_dict()), 201
+
+
+@app.get("/api/flowers")
+def list_flowers():
+    """Return all live flowers, newest first. Dead flowers excluded."""
+    flowers = Flower.query.order_by(Flower.created_at.desc()).all()
+    return jsonify([f.to_dict() for f in flowers if not f.is_dead])
+
+
+@app.get("/api/flowers/<flower_id>")
+def get_flower(flower_id: str):
+    flower = db.session.get(Flower, flower_id)
+    if flower is None:
+        return jsonify({"error": "Flower not found"}), 404
+    return jsonify(flower.to_dict())
+
+
+@app.post("/api/flowers/cleanup")
+def cleanup():
+    """Hard-delete any row where age_progress >= 1.0. Intended for Railway cron."""
+    all_flowers = Flower.query.all()
+    deleted = 0
+    for f in all_flowers:
+        if f.age_progress >= 1.0:
+            db.session.delete(f)
+            deleted += 1
+    db.session.commit()
+    return jsonify({"deleted": deleted})
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)

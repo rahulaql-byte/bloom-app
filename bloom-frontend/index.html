@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — An Emotional Art Garden</title>
+  <meta name="description" content="Bloom turns your feelings into ephemeral flower art. Describe how you feel, watch it bloom into a translucent flower that slowly fades over seven days — then disappears forever." />
+  <meta name="theme-color" content="#F5E6D3" />
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400;1,500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════════
+       RESET & BASE
+    ═══════════════════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'EB Garamond', Georgia, serif;
+      color: #6b5d52;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       DAWN-SKY GRADIENT — slowly drifts over 3 minutes
+    ═══════════════════════════════════════════════════════════════ */
+    body {
+      background: linear-gradient(180deg, #B8C8D8 0%, #E0D4CC 55%, #F5E6D3 100%);
+      background-size: 100% 200%;
+      animation: sky-drift 180s ease-in-out infinite alternate;
+    }
+    @keyframes sky-drift {
+      from { background-position: 0% 0%; }
+      to   { background-position: 0% 15%; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       DEFOCUS-REVEAL  (applied to text/panels as they enter)
+       Never fully sharp — intentional.
+    ═══════════════════════════════════════════════════════════════ */
+    .defocus-reveal {
+      filter: blur(28px);
+      opacity: 0;
+      transition: filter 3.5s ease-out, opacity 2.5s ease-out;
+    }
+    .defocus-reveal.settled {
+      filter: blur(2px);   /* never fully crisp */
+      opacity: 1;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYERED COLOR-SEPARATED GLOW ORBS
+       Composited with mix-blend-mode: screen for chromatic separation.
+    ═══════════════════════════════════════════════════════════════ */
+    .glow-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(40px);
+      mix-blend-mode: screen;
+      pointer-events: none;
+    }
+    .glow-orb--core  { background: #2f4a3d; width: 140px; height: 140px; }
+    .glow-orb--pink  { background: #ffb3c6; width: 180px; height: 180px;
+                       transform: translate(-30px, -40px); }
+    .glow-orb--amber { background: #f0b060; width: 160px; height: 160px;
+                       transform: translate(40px, 30px); }
+
+    /* ═══════════════════════════════════════════════════════════════
+       FIXED LAYER ORDER
+    ═══════════════════════════════════════════════════════════════ */
+    /* z-index stack:
+         1   body gradient
+         2   #glow-bg (ambient floating orbs)
+         5   #landing / #input-panel / #generating (2D states)
+         10  #garden-canvas (Three.js, covers 2D shell in garden state)
+         20  #haiku-overlay
+         25  #dust-canvas (always on top of everything, no pointer events)
+         30  #audio-toggle / #add-bloom-btn
+    */
+
+    #glow-bg {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      transition: opacity 3s ease-out;
+    }
+
+    #dust-canvas {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    #garden-canvas {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      z-index: 10;
+      opacity: 0;
+      display: none;
+      transition: opacity 3s ease-out;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       AUDIO TOGGLE (top-right, always visible)
+    ═══════════════════════════════════════════════════════════════ */
+    #audio-toggle {
+      position: fixed; top: 22px; right: 22px;
+      z-index: 30;
+      width: 38px; height: 38px;
+      background: rgba(107, 93, 82, 0.08);
+      border: 1px solid rgba(107, 93, 82, 0.18);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.35s, transform 0.25s;
+    }
+    #audio-toggle:hover { background: rgba(107, 93, 82, 0.18); transform: scale(1.08); }
+    #audio-toggle svg   { width: 15px; height: 15px; }
+
+    /* ═══════════════════════════════════════════════════════════════
+       LANDING STATE
+    ═══════════════════════════════════════════════════════════════ */
+    #landing {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 5;
+      text-align: center;
+      padding: 40px 24px;
+      gap: 0;
+    }
+
+    /* Glow orb cluster — centered behind wordmark */
+    #landing-glow {
+      position: relative;
+      width: 220px; height: 220px;
+      margin-bottom: 28px;
+      flex-shrink: 0;
+    }
+
+    #wordmark {
+      font-size: clamp(3.5rem, 11vw, 6.5rem);
+      font-weight: 400;
+      letter-spacing: 0.28em;
+      color: #6b5d52;
+      line-height: 1;
+      margin-bottom: 20px;
+    }
+
+    #tagline {
+      font-size: clamp(0.95rem, 2.4vw, 1.15rem);
+      font-style: italic;
+      color: #9a8a7e;
+      line-height: 2;
+      max-width: 340px;
+      margin-bottom: 52px;
+    }
+
+    #start-btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(107, 93, 82, 0.3);
+      color: #6b5d52;
+      font-family: 'EB Garamond', Georgia, serif;
+      font-size: 1rem; font-style: italic;
+      padding: 13px 38px;
+      border-radius: 40px;
+      cursor: pointer;
+      letter-spacing: 0.09em;
+      backdrop-filter: blur(6px);
+      transition: background 0.4s, border-color 0.4s, transform 0.3s;
+    }
+    #start-btn:hover {
+      background: rgba(255, 255, 255, 0.26);
+      border-color: rgba(107, 93, 82, 0.55);
+      transform: translateY(-2px);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       EMOTION INPUT PANEL
+       Borderless / translucent — not a hard-edged modal.
+    ═══════════════════════════════════════════════════════════════ */
+    #input-panel {
+      position: fixed; inset: 0;
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 5; padding: 40px 24px;
+    }
+    #input-panel.active { display: flex; }
+
+    #input-inner {
+      width: 100%; max-width: 500px;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 22px;
+      position: relative;
+    }
+
+    /* Small glow above the panel */
+    #input-glow {
+      position: absolute;
+      top: -90px; left: 50%;
+      transform: translateX(-50%);
+      width: 200px; height: 180px;
+      pointer-events: none;
+    }
+
+    #input-title {
+      font-size: clamp(1.3rem, 3.5vw, 1.75rem);
+      font-weight: 400; font-style: italic;
+      color: #6b5d52;
+      text-align: center; line-height: 1.55;
+      padding-top: 56px;
+    }
+
+    #emotion-textarea {
+      width: 100%; min-height: 116px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(107, 93, 82, 0.18);
+      border-radius: 16px;
+      padding: 18px 22px;
+      font-family: 'EB Garamond', Georgia, serif;
+      font-size: 1.05rem; line-height: 1.85;
+      color: #6b5d52;
+      resize: none;
+      backdrop-filter: blur(10px);
+      outline: none;
+      transition: border-color 0.3s, background 0.3s;
+    }
+    #emotion-textarea::placeholder { color: rgba(107, 93, 82, 0.38); font-style: italic; }
+    #emotion-textarea:focus {
+      border-color: rgba(107, 93, 82, 0.42);
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    #char-count {
+      font-size: 0.78rem;
+      color: rgba(107, 93, 82, 0.35);
+      align-self: flex-end; margin-top: -10px;
+    }
+
+    #bloom-btn {
+      background: rgba(107, 93, 82, 0.1);
+      border: 1px solid rgba(107, 93, 82, 0.28);
+      color: #6b5d52;
+      font-family: 'EB Garamond', Georgia, serif;
+      font-size: 1.1rem; font-style: italic;
+      padding: 13px 50px; border-radius: 40px;
+      cursor: pointer; letter-spacing: 0.06em;
+      backdrop-filter: blur(6px);
+      transition: background 0.4s, transform 0.3s;
+    }
+    #bloom-btn:hover:not(:disabled) {
+      background: rgba(107, 93, 82, 0.2);
+      transform: translateY(-2px);
+    }
+    #bloom-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    #cancel-btn {
+      background: none; border: none;
+      color: rgba(107, 93, 82, 0.35);
+      font-family: 'EB Garamond', Georgia, serif;
+      font-size: 0.88rem; cursor: pointer;
+      letter-spacing: 0.06em;
+      transition: color 0.3s;
+    }
+    #cancel-btn:hover { color: rgba(107, 93, 82, 0.65); }
+
+    /* ═══════════════════════════════════════════════════════════════
+       GENERATING STATE
+       No progress bar — the wait is deliberate.
+    ═══════════════════════════════════════════════════════════════ */
+    #generating {
+      position: fixed; inset: 0;
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 5; text-align: center; padding: 40px 24px;
+    }
+    #generating.active { display: flex; }
+
+    #gen-glow {
+      position: relative;
+      width: 220px; height: 220px; margin-bottom: 36px;
+      flex-shrink: 0;
+    }
+
+    #gen-text {
+      font-size: clamp(1.2rem, 3.2vw, 1.65rem);
+      font-style: italic; color: #6b5d52;
+      line-height: 1.7; min-height: 2.4em;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       HAIKU OVERLAY (in garden — selected flower)
+    ═══════════════════════════════════════════════════════════════ */
+    #haiku-overlay {
+      position: fixed;
+      bottom: 44px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      text-align: center;
+      pointer-events: none;
+      display: none; max-width: 420px; padding: 0 24px;
+    }
+    #haiku-overlay.active { display: block; }
+
+    #haiku-text {
+      font-size: clamp(1rem, 2.6vw, 1.2rem);
+      font-style: italic; line-height: 2.4; color: #6b5d52;
+      white-space: pre-line;
+      text-shadow:
+        0 0 24px rgba(245, 230, 211, 0.9),
+        0 2px 10px rgba(245, 230, 211, 0.7);
+    }
+
+    #haiku-dismiss {
+      font-size: 0.72rem; color: rgba(107, 93, 82, 0.35);
+      margin-top: 14px; letter-spacing: 0.12em;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       ADD BLOOM BUTTON (bottom-right, garden only)
+    ═══════════════════════════════════════════════════════════════ */
+    #add-bloom-btn {
+      position: fixed; bottom: 30px; right: 30px;
+      z-index: 30;
+      width: 50px; height: 50px;
+      background: rgba(107, 93, 82, 0.1);
+      border: 1px solid rgba(107, 93, 82, 0.22);
+      border-radius: 50%;
+      display: none; align-items: center; justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      font-size: 1.5rem; color: #6b5d52; line-height: 1;
+      transition: background 0.3s, transform 0.3s;
+    }
+    #add-bloom-btn.active { display: flex; }
+    #add-bloom-btn:hover  { background: rgba(107, 93, 82, 0.2); transform: scale(1.12); }
+
+    /* ═══════════════════════════════════════════════════════════════
+       ERROR TOAST
+    ═══════════════════════════════════════════════════════════════ */
+    #error-toast {
+      position: fixed; bottom: 30px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      background: rgba(168, 150, 138, 0.85);
+      color: #fff;
+      font-family: 'EB Garamond', Georgia, serif;
+      font-style: italic; font-size: 0.95rem;
+      padding: 12px 28px; border-radius: 40px;
+      backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.5s ease;
+      text-align: center; max-width: 80vw;
+    }
+    #error-toast.visible { opacity: 1; }
+
+    /* ═══════════════════════════════════════════════════════════════
+       MOBILE
+    ═══════════════════════════════════════════════════════════════ */
+    @media (max-width: 600px) {
+      #wordmark { letter-spacing: 0.18em; }
+      #input-inner { padding: 0 4px; }
+      #add-bloom-btn { bottom: 20px; right: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Audio toggle (always visible) -->
+  <button id="audio-toggle" aria-label="Toggle ambient sound" title="Toggle ambient sound">
+    <!-- Sound ON icon -->
+    <svg id="snd-on" viewBox="0 0 24 24" fill="none" stroke="#6b5d52" stroke-width="1.6" stroke-linecap="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+    </svg>
+    <!-- Sound MUTED icon (hidden by default) -->
+    <svg id="snd-off" viewBox="0 0 24 24" fill="none" stroke="#6b5d52" stroke-width="1.6" stroke-linecap="round" style="display:none">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+      <line x1="23" y1="9" x2="17" y2="15"/>
+      <line x1="17" y1="9" x2="23" y2="15"/>
+    </svg>
+  </button>
+
+  <!-- Dust particles (2D canvas, always visible, no pointer events) -->
+  <canvas id="dust-canvas" aria-hidden="true"></canvas>
+
+  <!-- Ambient floating glow orbs (2D shell) -->
+  <div id="glow-bg" aria-hidden="true">
+    <div id="gb1"></div>
+    <div id="gb2"></div>
+    <div id="gb3"></div>
+  </div>
+
+  <!-- Three.js garden canvas -->
+  <canvas id="garden-canvas" aria-hidden="true"></canvas>
+
+  <!-- ── LANDING STATE ──────────────────────────────────────────── -->
+  <section id="landing" role="main" aria-label="Bloom landing">
+    <div id="landing-glow" aria-hidden="true">
+      <div class="glow-orb glow-orb--core"  style="position:absolute;top:40px;left:40px;"></div>
+      <div class="glow-orb glow-orb--pink"  style="position:absolute;top:10px;left:14px;"></div>
+      <div class="glow-orb glow-orb--amber" style="position:absolute;top:50px;left:50px;"></div>
+    </div>
+    <h1 id="wordmark" class="defocus-reveal">Bloom</h1>
+    <p  id="tagline"  class="defocus-reveal">
+      Where feeling becomes flower.<br />
+      Where flower becomes memory.<br />
+      Where memory dissolves into fog.
+    </p>
+    <button id="start-btn" class="defocus-reveal">Create your first bloom</button>
+  </section>
+
+  <!-- ── EMOTION INPUT PANEL ───────────────────────────────────── -->
+  <section id="input-panel" aria-label="Emotion input" aria-modal="true">
+    <div id="input-inner" class="defocus-reveal">
+      <!-- Small glow above textarea -->
+      <div id="input-glow" aria-hidden="true">
+        <div class="glow-orb glow-orb--pink"  style="position:absolute;top:0;left:14px;"></div>
+        <div class="glow-orb glow-orb--amber" style="position:absolute;top:24px;left:32px;"></div>
+      </div>
+
+      <p id="input-title">What are you feeling right now?</p>
+
+      <textarea
+        id="emotion-textarea"
+        maxlength="300"
+        placeholder="I feel a quiet joy, like morning light through curtains..."
+        rows="4"
+        aria-label="Describe your feeling"
+        aria-describedby="char-count"
+      ></textarea>
+
+      <span id="char-count" aria-live="polite">0 / 300</span>
+      <button id="bloom-btn" disabled>Let it bloom</button>
+      <button id="cancel-btn" type="button">← return</button>
+    </div>
+  </section>
+
+  <!-- ── GENERATING STATE ──────────────────────────────────────── -->
+  <section id="generating" aria-label="Generating bloom" aria-live="polite">
+    <div id="gen-glow" aria-hidden="true">
+      <div class="glow-orb glow-orb--core"  style="position:absolute;top:40px;left:40px;"></div>
+      <div class="glow-orb glow-orb--pink"  style="position:absolute;top:8px;left:14px;"></div>
+      <div class="glow-orb glow-orb--amber" style="position:absolute;top:56px;left:54px;"></div>
+    </div>
+    <p id="gen-text" class="defocus-reveal">Listening…</p>
+  </section>
+
+  <!-- ── HAIKU OVERLAY (garden state) ─────────────────────────── -->
+  <div id="haiku-overlay" role="status" aria-live="polite">
+    <p id="haiku-text" class="defocus-reveal"></p>
+    <p id="haiku-dismiss">press esc · click away</p>
+  </div>
+
+  <!-- ── ADD BLOOM (garden state, bottom-right) ────────────────── -->
+  <button id="add-bloom-btn" aria-label="Create another bloom">+</button>
+
+  <!-- Error toast -->
+  <div id="error-toast" role="alert" aria-live="assertive"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       THREE.JS IMPORTS (importmap)
+  ═══════════════════════════════════════════════════════════════ -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       PRODUCTION: set window.BLOOM_API_URL before this tag.
+       Example: <script>window.BLOOM_API_URL="https://xyz.railway.app";</script>
+  ═══════════════════════════════════════════════════════════════ -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass }     from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass }from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { ShaderPass }     from 'three/addons/postprocessing/ShaderPass.js';
+
+    /* ─── CONFIG ────────────────────────────────────────────────── */
+    const CONFIG = {
+      API_BASE_URL:    window.BLOOM_API_URL || 'http://localhost:5000',
+      POLL_INTERVAL_MS: 25000,
+      DRIFT_SPEED:      0.015,
+    };
+
+    /* ─── STATE ─────────────────────────────────────────────────── */
+    const S = { LANDING:'landing', INPUT:'input', GENERATING:'generating', GARDEN:'garden' };
+    let state          = S.LANDING;
+    let hadGarden      = false;      // true once we've entered the garden once
+    let selectedId     = null;
+    let scrollBoost    = 0;          // decays to 0 over ~0.5 s
+    let audioStarted   = false;
+    let audioMuted     = false;
+
+    /* ─── SESSION ───────────────────────────────────────────────── */
+    const SESSION_ID = 'sess_' + Math.random().toString(36).slice(2);
+
+    /* ─── DOM ───────────────────────────────────────────────────── */
+    const $  = id => document.getElementById(id);
+    const el = {
+      landing:    $('landing'),
+      inputPanel: $('input-panel'),
+      inputInner: $('input-inner'),
+      generating: $('generating'),
+      gardenC:    $('garden-canvas'),
+      haikuOvr:   $('haiku-overlay'),
+      haikuTxt:   $('haiku-text'),
+      addBtn:     $('add-bloom-btn'),
+      startBtn:   $('start-btn'),
+      bloomBtn:   $('bloom-btn'),
+      cancelBtn:  $('cancel-btn'),
+      textarea:   $('emotion-textarea'),
+      charCount:  $('char-count'),
+      genText:    $('gen-text'),
+      audioToggle:$('audio-toggle'),
+      sndOn:      $('snd-on'),
+      sndOff:     $('snd-off'),
+      dustCanvas: $('dust-canvas'),
+      glowBg:     $('glow-bg'),
+      toast:      $('error-toast'),
+    };
+
+    /* ─── ERROR TOAST ───────────────────────────────────────────── */
+    let toastTimer = null;
+    function showError(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.add('visible');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.remove('visible'), 5000);
+    }
+
+    /* ─── AMBIENT AUDIO (Web Audio API) ────────────────────────── */
+    let audioCtx, masterGain;
+
+    function startAudio() {
+      if (audioStarted) return;
+      try {
+        audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(0, audioCtx.currentTime);
+        masterGain.gain.linearRampToValueAtTime(0.05, audioCtx.currentTime + 4);
+        masterGain.connect(audioCtx.destination);
+
+        // Three gently detuned sine drones → soft contemplative hum
+        [[55, 0.12], [82.4, 0.10], [110.2, 0.08]].forEach(([freq, vol], i) => {
+          const osc  = audioCtx.createOscillator();
+          osc.type   = 'sine';
+          osc.frequency.value = freq;
+
+          const gn  = audioCtx.createGain();
+          gn.gain.value = vol;
+
+          // Slow LFO for organic breathing
+          const lfo    = audioCtx.createOscillator();
+          lfo.frequency.value = 0.07 + i * 0.025;
+          const lfoGn  = audioCtx.createGain();
+          lfoGn.gain.value = 0.18;
+          lfo.connect(lfoGn);
+          lfoGn.connect(gn.gain);
+          lfo.start();
+
+          osc.connect(gn);
+          gn.connect(masterGain);
+          osc.start();
+        });
+
+        audioStarted = true;
+      } catch (e) { /* audio blocked by browser — silently continue */ }
+    }
+
+    el.audioToggle.addEventListener('click', () => {
+      startAudio();
+      if (!audioStarted) return;
+      audioMuted = !audioMuted;
+      masterGain.gain.setTargetAtTime(audioMuted ? 0 : 0.05, audioCtx.currentTime, 0.6);
+      el.sndOn.style.display  = audioMuted ? 'none'  : '';
+      el.sndOff.style.display = audioMuted ? ''      : 'none';
+    });
+
+    /* ─── DUST PARTICLES (2D canvas, always on) ─────────────────── */
+    const dustCtx2d = el.dustCanvas.getContext('2d');
+    const DUST_COUNT = 130;
+    const dust = [];
+
+    const DUST_COLORS = [
+      'rgba(255,175,185',   // soft pink
+      'rgba(240,178,100',   // warm gold
+      'rgba(255,255,248',   // near-white
+      'rgba(210,190,220',   // pale lavender
+    ];
+
+    function initDust() {
+      resizeDust();
+      for (let i = 0; i < DUST_COUNT; i++) {
+        dust.push({
+          x:  Math.random() * window.innerWidth,
+          y:  Math.random() * window.innerHeight,
+          r:  0.5 + Math.random() * 1.5,
+          op: 0.08 + Math.random() * 0.22,
+          vx: (Math.random() - 0.5) * 0.07,
+          vy: -(0.03 + Math.random() * 0.06),
+          col: DUST_COLORS[Math.floor(Math.random() * DUST_COLORS.length)],
+        });
+      }
+    }
+
+    function resizeDust() {
+      el.dustCanvas.width  = window.innerWidth;
+      el.dustCanvas.height = window.innerHeight;
+    }
+
+    function tickDust() {
+      const w = el.dustCanvas.width;
+      const h = el.dustCanvas.height;
+      dustCtx2d.clearRect(0, 0, w, h);
+      for (const p of dust) {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0) p.x = w;  if (p.x > w) p.x = 0;
+        if (p.y < 0) p.y = h;  if (p.y > h) p.y = 0;
+        dustCtx2d.beginPath();
+        dustCtx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        dustCtx2d.fillStyle = `${p.col},${p.op})`;
+        dustCtx2d.fill();
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      resizeDust();
+      if (threeReady) onThreeResize();
+    });
+
+    /* ─── AMBIENT GLOW ORBS (floating behind content) ────────────── */
+    const orbs = [$('gb1'), $('gb2'), $('gb3')];
+    const ORB_CFG = [
+      { bg:'radial-gradient(circle,#2f4a3d 0%,transparent 70%)', w:340, h:340, op:0.38 },
+      { bg:'radial-gradient(circle,#ffb3c6 0%,transparent 70%)', w:380, h:380, op:0.48 },
+      { bg:'radial-gradient(circle,#f0b060 0%,transparent 70%)', w:310, h:310, op:0.32 },
+    ];
+    orbs.forEach((o, i) => {
+      Object.assign(o.style, {
+        position:'absolute', borderRadius:'50%',
+        filter:'blur(65px)', mixBlendMode:'screen',
+        pointerEvents:'none', width:ORB_CFG[i].w+'px', height:ORB_CFG[i].h+'px',
+        background:ORB_CFG[i].bg, opacity:ORB_CFG[i].op,
+      });
+    });
+
+    function tickOrbs(t) {
+      const cx = window.innerWidth  / 2;
+      const cy = window.innerHeight / 2;
+      orbs[0].style.left = (cx - 170 + Math.sin(t * 0.00028) * 90) + 'px';
+      orbs[0].style.top  = (cy - 170 + Math.cos(t * 0.00033) * 70) + 'px';
+      orbs[1].style.left = (cx - 190 + Math.sin(t * 0.00022 + 1.1) * 110) + 'px';
+      orbs[1].style.top  = (cy - 190 + Math.cos(t * 0.00030 + 2.3) * 85) + 'px';
+      orbs[2].style.left = (cx - 155 + Math.sin(t * 0.00035 + 3.0) * 75) + 'px';
+      orbs[2].style.top  = (cy - 155 + Math.cos(t * 0.00025 + 0.8) * 95) + 'px';
+    }
+
+    /* ─── DEFOCUS-REVEAL HELPERS ─────────────────────────────────── */
+    function reveal(el, delayMs = 0) {
+      el.classList.remove('settled');
+      el.classList.add('defocus-reveal');
+      // Force style flush so transition fires from blurred state
+      el.offsetHeight; // eslint-disable-line no-unused-expressions
+      setTimeout(() => el.classList.add('settled'), delayMs + 40);
+    }
+
+    function revealAll(els, baseDelay = 0, stagger = 550) {
+      els.forEach((e, i) => reveal(e, baseDelay + i * stagger));
+    }
+
+    /* ─── STATE TRANSITIONS ─────────────────────────────────────── */
+    function goLanding() {
+      state = S.LANDING;
+      el.landing.style.display    = 'flex';
+      el.inputPanel.classList.remove('active');
+      el.generating.classList.remove('active');
+      el.haikuOvr.classList.remove('active');
+      el.addBtn.classList.remove('active');
+      el.glowBg.style.opacity = '1';
+      revealAll([el.landing.querySelector('#wordmark'),
+                 el.landing.querySelector('#tagline'),
+                 el.landing.querySelector('#start-btn')], 250, 650);
+    }
+
+    function goInput() {
+      state = S.INPUT;
+      startAudio();
+      el.landing.style.display = 'none';
+      el.inputPanel.classList.add('active');
+      el.generating.classList.remove('active');
+      el.glowBg.style.opacity  = '1';
+
+      el.textarea.value = '';
+      el.charCount.textContent = '0 / 300';
+      el.bloomBtn.disabled = true;
+
+      reveal(el.inputInner, 120);
+      setTimeout(() => el.textarea.focus(), 1600);
+    }
+
+    /* Generating-state copy cycle */
+    const GEN_PHRASES = ['Listening…','Feeling…','Imagining…','Growing…','Almost…'];
+    let genIdx = 0, genTimer = null;
+
+    function goGenerating() {
+      state = S.GENERATING;
+      el.inputPanel.classList.remove('active');
+      el.generating.classList.add('active');
+      el.glowBg.style.opacity = '1';
+
+      genIdx = 0;
+      el.genText.textContent = GEN_PHRASES[0];
+      reveal(el.genText, 80);
+
+      genTimer = setInterval(() => {
+        // Blur out
+        el.genText.classList.remove('settled');
+        el.genText.style.filter  = 'blur(28px)';
+        el.genText.style.opacity = '0';
+        setTimeout(() => {
+          genIdx = (genIdx + 1) % GEN_PHRASES.length;
+          el.genText.textContent = GEN_PHRASES[genIdx];
+          reveal(el.genText, 0);
+        }, 520);
+      }, 2500);
+    }
+
+    function stopGenCycle() {
+      if (genTimer) { clearInterval(genTimer); genTimer = null; }
+    }
+
+    async function goGarden(newFlower = null) {
+      state = S.GARDEN;
+      hadGarden = true;
+      stopGenCycle();
+
+      el.generating.classList.remove('active');
+      el.inputPanel.classList.remove('active');
+      el.landing.style.display = 'none';
+      el.glowBg.style.opacity  = '0';   // glow becomes 3D fog
+
+      // Fade in Three.js canvas
+      el.gardenC.style.display = 'block';
+      await new Promise(r => setTimeout(r, 60));
+      el.gardenC.style.opacity = '1';
+
+      if (!threeReady) initThree();
+
+      await loadFlowers();
+      if (newFlower) addFlower(newFlower);
+
+      setTimeout(() => {
+        el.addBtn.classList.add('active');
+        reveal(el.addBtn, 100);
+      }, 3000);
+
+      startPolling();
+    }
+
+    /* ─── API ───────────────────────────────────────────────────── */
+    async function apiCreateBloom(emotionText) {
+      const r = await fetch(`${CONFIG.API_BASE_URL}/api/create-bloom`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emotion_text: emotionText, session_id: SESSION_ID }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+      return data;
+    }
+
+    async function apiFetchFlowers() {
+      const r = await fetch(`${CONFIG.API_BASE_URL}/api/flowers`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }
+
+    /* ─── POLLING ───────────────────────────────────────────────── */
+    const knownIds = new Set();
+    let pollTimer  = null;
+
+    function startPolling() {
+      if (pollTimer) return;
+      pollTimer = setInterval(async () => {
+        if (state !== S.GARDEN) return;
+        try {
+          const flowers = await apiFetchFlowers();
+          flowers.forEach(f => { if (!knownIds.has(f.id)) addFlower(f); });
+          syncAges(flowers);
+        } catch { /* network hiccup — try next poll */ }
+      }, CONFIG.POLL_INTERVAL_MS);
+    }
+
+    /* ─── EVENT HANDLERS ────────────────────────────────────────── */
+    el.startBtn.addEventListener('click', () => goInput());
+    el.addBtn.addEventListener('click', () => goInput());
+
+    el.cancelBtn.addEventListener('click', () => {
+      if (hadGarden) {
+        el.inputPanel.classList.remove('active');
+        el.glowBg.style.opacity = '0';
+        state = S.GARDEN;
+      } else {
+        goLanding();
+      }
+    });
+
+    el.textarea.addEventListener('input', () => {
+      const n = el.textarea.value.length;
+      el.charCount.textContent = `${n} / 300`;
+      el.bloomBtn.disabled = n === 0;
+    });
+
+    el.bloomBtn.addEventListener('click', async () => {
+      const txt = el.textarea.value.trim();
+      if (!txt) return;
+      goGenerating();
+      try {
+        const flower = await apiCreateBloom(txt);
+        await goGarden(flower);
+      } catch (err) {
+        stopGenCycle();
+        el.generating.classList.remove('active');
+        showError('Something wilted: ' + err.message);
+        goInput();
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') deselect();
+    });
+
+    /* ─── THREE.JS GARDEN ───────────────────────────────────────── */
+    let threeReady = false;
+    let scene, camera, renderer, composer, filmPass;
+    let clock;
+    let flowerObjs = [];  // { mesh, data, breathPhase, breathSpeed, ageProgress }
+    let fogPts;           // THREE.Points
+
+    const IS_MOBILE  = /Mobi|Android/i.test(navigator.userAgent);
+    const FOG_COUNT  = IS_MOBILE ? 85 : 200;
+    let   mouseX = 0, mouseY = 0;
+    let   camDX  = 0, camDY  = 0;
+
+    /* Film-grain shader */
+    const FilmGrain = {
+      uniforms: {
+        tDiffuse: { value: null },
+        time:     { value: 0 },
+        amount:   { value: 0.025 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float time;
+        uniform float amount;
+        varying vec2 vUv;
+        float rand(vec2 co){
+          return fract(sin(dot(co.xy,vec2(12.9898,78.233)))*43758.5453);
+        }
+        void main(){
+          vec4 col=texture2D(tDiffuse,vUv);
+          float g=rand(vUv+mod(time,1.0));
+          col.rgb+=(g-0.5)*amount*2.0;
+          gl_FragColor=col;
+        }
+      `,
+    };
+
+    function initThree() {
+      threeReady = true;
+      clock = new THREE.Clock();
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xF5E6D3, 0.12);
+
+      camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 120);
+      camera.position.set(0, 0, 0);
+
+      renderer = new THREE.WebGLRenderer({ canvas: el.gardenC, alpha: false, antialias: true });
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setClearColor(0xF5E6D3, 1);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      // Ambient light only — no directional, everything diffused
+      scene.add(new THREE.AmbientLight(0xFFE8D6, 0.8));
+
+      // Post-processing
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new UnrealBloomPass(
+        new THREE.Vector2(innerWidth, innerHeight),
+        0.5,  // strength
+        0.8,  // radius
+        0.3   // threshold
+      ));
+      filmPass = new ShaderPass(FilmGrain);
+      composer.addPass(filmPass);
+
+      initFogParticles();
+
+      document.addEventListener('mousemove', e => {
+        mouseX = (e.clientX / innerWidth  - 0.5) * 2;
+        mouseY = (e.clientY / innerHeight - 0.5) * 2;
+      });
+      window.addEventListener('wheel', () => { scrollBoost = 1; }, { passive: true });
+      el.gardenC.addEventListener('click', onGardenClick);
+    }
+
+    function onThreeResize() {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+    }
+
+    /* ─── FOG PARTICLES ─────────────────────────────────────────── */
+    let fogPositions;
+
+    function initFogParticles() {
+      const geo = new THREE.BufferGeometry();
+      fogPositions = new Float32Array(FOG_COUNT * 3);
+      for (let i = 0; i < FOG_COUNT; i++) {
+        fogPositions[i*3]   = (Math.random()-.5)*44;
+        fogPositions[i*3+1] = (Math.random()-.5)*22;
+        fogPositions[i*3+2] = camera.position.z + 5 + Math.random()*28;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(fogPositions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: 0xF5E6D3, size: 0.09,
+        transparent: true, opacity: 0.15,
+        sizeAttenuation: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      fogPts = new THREE.Points(geo, mat);
+      scene.add(fogPts);
+    }
+
+    function tickFog() {
+      for (let i = 0; i < FOG_COUNT; i++) {
+        fogPositions[i*3+2] -= 0.005;
+        if (fogPositions[i*3+2] < camera.position.z - 5) {
+          fogPositions[i*3]   = (Math.random()-.5)*44;
+          fogPositions[i*3+1] = (Math.random()-.5)*22;
+          fogPositions[i*3+2] = camera.position.z + 25 + Math.random()*10;
+        }
+      }
+      fogPts.geometry.attributes.position.needsUpdate = true;
+    }
+
+    /* ─── FLOWER MANAGEMENT ─────────────────────────────────────── */
+    async function loadFlowers() {
+      try {
+        const flowers = await apiFetchFlowers();
+        flowers.forEach(f => { if (!knownIds.has(f.id)) addFlower(f); });
+      } catch { /* silently skip if API unreachable at startup */ }
+    }
+
+    function addFlower(data) {
+      if (knownIds.has(data.id)) return;
+      knownIds.add(data.id);
+
+      // Placeholder plane (2:3) — aspect corrected once texture loads
+      const geo = new THREE.PlaneGeometry(1.5, 2.25);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xF5E6D3,
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(data.position.x, data.position.y, data.position.z);
+      scene.add(mesh);
+
+      const obj = {
+        mesh,
+        data,
+        breathPhase: Math.random() * Math.PI * 2,
+        breathSpeed: 0.75 + Math.random() * 0.5,  // ~6–8 s period
+        ageProgress: data.age_progress,
+        loaded: false,
+      };
+      flowerObjs.push(obj);
+
+      // Load real FLUX image
+      new THREE.TextureLoader().load(
+        data.flower_image_url,
+        tex => {
+          const aspect = tex.image.naturalWidth / tex.image.naturalHeight;
+          const h = 2.25, w = h * aspect;
+          mesh.geometry.dispose();
+          mesh.geometry = new THREE.PlaneGeometry(w, h);
+          mat.map = tex;
+          mat.color.set(0xFFFFFF);
+          mat.opacity = 1;
+          mat.needsUpdate = true;
+          obj.loaded = true;
+        },
+        undefined,
+        err => console.warn('Flower texture load error:', err)
+      );
+    }
+
+    function syncAges(freshList) {
+      const map = Object.fromEntries(freshList.map(f => [f.id, f]));
+      flowerObjs = flowerObjs.filter(obj => {
+        const fresh = map[obj.data.id];
+        if (!fresh) return true; // not in current poll — maybe just created
+        obj.ageProgress = fresh.age_progress;
+        obj.data = fresh;
+        if (obj.ageProgress >= 1.0) {
+          scene.remove(obj.mesh);
+          obj.mesh.geometry.dispose();
+          obj.mesh.material.dispose();
+          knownIds.delete(obj.data.id);
+          return false;
+        }
+        return true;
+      });
+    }
+
+    /* ─── RAYCAST / SELECT ──────────────────────────────────────── */
+    const raycaster = new THREE.Raycaster();
+    const pointer   = new THREE.Vector2();
+
+    function onGardenClick(e) {
+      pointer.x =  (e.clientX / innerWidth  ) * 2 - 1;
+      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObjects(flowerObjs.map(f => f.mesh));
+      if (hits.length) {
+        const obj = flowerObjs.find(f => f.mesh === hits[0].object);
+        if (obj) { selectFlower(obj); return; }
+      }
+      deselect();
+    }
+
+    function selectFlower(obj) {
+      selectedId = obj.data.id;
+      el.haikuTxt.textContent = '';
+      el.haikuOvr.classList.add('active');
+
+      // Defocus-reveal the haiku text
+      el.haikuTxt.textContent = obj.data.haiku;
+      el.haikuTxt.classList.remove('settled');
+      el.haikuTxt.style.transition = 'none';
+      el.haikuTxt.style.filter  = 'blur(28px)';
+      el.haikuTxt.style.opacity = '0';
+      el.haikuTxt.offsetHeight; // flush
+      el.haikuTxt.style.transition = 'filter 3.5s ease-out, opacity 2.5s ease-out';
+      requestAnimationFrame(() => {
+        el.haikuTxt.style.filter  = 'blur(2px)';
+        el.haikuTxt.style.opacity = '1';
+      });
+    }
+
+    function deselect() {
+      selectedId = null;
+      el.haikuOvr.classList.remove('active');
+      el.haikuTxt.style.opacity = '0';
+      el.haikuTxt.style.filter  = 'blur(28px)';
+    }
+
+    /* ─── MASTER ANIMATION LOOP ─────────────────────────────────── */
+    function masterLoop() {
+      requestAnimationFrame(masterLoop);
+      const t     = Date.now();
+      const delta = clock ? clock.getDelta() : 0.016;
+
+      // Always: dust + glow orbs
+      tickDust();
+      tickOrbs(t);
+
+      // Film grain time
+      if (filmPass) filmPass.uniforms.time.value = t * 0.001;
+
+      if (state === S.GARDEN && threeReady) {
+        // Camera drift forward
+        const speed = CONFIG.DRIFT_SPEED * (1 + scrollBoost * 3);
+        camera.position.z += speed;
+        if (scrollBoost > 0) scrollBoost = Math.max(0, scrollBoost - delta * 2.2);
+
+        // Subtle parallax from mouse (±5°)
+        camDX += (mouseX * 5 - camDX) * 0.018;
+        camDY += (-mouseY * 5 - camDY) * 0.018;
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = THREE.MathUtils.degToRad(camDX);
+        camera.rotation.x = THREE.MathUtils.degToRad(camDY);
+
+        // Fog particles
+        tickFog();
+
+        // Flowers
+        for (const obj of flowerObjs) {
+          // Billboard: face camera
+          obj.mesh.quaternion.copy(camera.quaternion);
+
+          // Breathing (±3% scale, randomised phase and speed per flower)
+          const breath = 1 + Math.sin(t * 0.001 * obj.breathSpeed + obj.breathPhase) * 0.03;
+          obj.mesh.scale.setScalar(breath);
+
+          // Opacity: distance fade (visible range ~15 units)
+          const dist = camera.position.distanceTo(obj.mesh.position);
+          let op = Math.max(0.05, 1 - dist / 15);
+
+          // Opacity: age fade (starts at 0.5, accelerates at 0.8)
+          if (obj.ageProgress > 0.8) {
+            op *= Math.max(0.05, 1 - (obj.ageProgress - 0.8) / 0.2 * 0.85);
+          } else if (obj.ageProgress > 0.5) {
+            op *= Math.max(0.3, 1 - (obj.ageProgress - 0.5) / 0.3 * 0.35);
+          }
+
+          // Selection: selected flower glows; others dim
+          if (selectedId !== null) {
+            op = selectedId === obj.data.id ? Math.min(1, op * 1.6) : op * 0.25;
+          }
+
+          obj.mesh.material.opacity = op;
+
+          // Respawn: if more than 5 units behind camera, push 25 units ahead
+          if (obj.mesh.position.z < camera.position.z - 5) {
+            obj.mesh.position.z = camera.position.z + 25 + Math.random() * 10;
+            obj.mesh.position.x = (Math.random() - 0.5) * 20;
+            obj.mesh.position.y = (Math.random() - 0.5) * 10;
+          }
+        }
+
+        composer.render();
+      }
+    }
+
+    /* ─── INIT ──────────────────────────────────────────────────── */
+    initDust();
+
+    // Start the single master RAF loop immediately (handles dust before garden too)
+    // Clock won't be valid until initThree(), but getDelta() guards for that.
+    clock = new THREE.Clock(); // dummy pre-init clock so delta doesn't crash
+    masterLoop();
+
+    // Landing reveal — staggered, slow, deliberate
+    requestAnimationFrame(() => {
+      revealAll(
+        [$('wordmark'), $('tagline'), $('start-btn')],
+        300, 700
+      );
+    });
+  </script>
+</body>
+</html>

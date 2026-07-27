@@ -477,10 +477,8 @@
   }
   </script>
 
-  <!-- ═══════════════════════════════════════════════════════════════
-       PRODUCTION: set window.BLOOM_API_URL before this tag.
-       Example: <script>window.BLOOM_API_URL="https://xyz.railway.app";</script>
-  ═══════════════════════════════════════════════════════════════ -->
+  <!-- Backend URL — points to live Render deployment -->
+  <script>window.BLOOM_API_URL = "https://bloom-backend-s4r8.onrender.com";</script>
   <script type="module">
     import * as THREE from 'three';
     import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';

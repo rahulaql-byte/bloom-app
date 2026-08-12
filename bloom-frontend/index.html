@@ -883,44 +883,54 @@
     };
 
     function initThree() {
-      threeReady = true;
-      clock = new THREE.Clock();
+      // threeReady is set TRUE only at the END after everything is set up
+      try {
+        clock = new THREE.Clock();
 
-      scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0xF5E6D3, 0.12);
+        scene = new THREE.Scene();
+        // Fog density 0.07: soft enough to see flowers, thick enough to feel infinite
+        scene.fog = new THREE.FogExp2(0xF5E6D3, 0.07);
 
-      camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 120);
-      camera.position.set(0, 0, 0);
+        camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+        // Start at z=12 so flowers at z=15-30 are immediately visible through fog
+        camera.position.set(0, 0, 12);
 
-      renderer = new THREE.WebGLRenderer({ canvas: el.gardenC, alpha: false, antialias: true });
-      renderer.setSize(innerWidth, innerHeight);
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-      renderer.setClearColor(0xF5E6D3, 1);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer = new THREE.WebGLRenderer({ canvas: el.gardenC, alpha: false, antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.setClearColor(0xF5E6D3, 1);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-      // Ambient light only — no directional, everything diffused
-      scene.add(new THREE.AmbientLight(0xFFE8D6, 0.8));
+        // Ambient light only — no directional, everything diffused
+        scene.add(new THREE.AmbientLight(0xFFE8D6, 0.8));
 
-      // Post-processing
-      composer = new EffectComposer(renderer);
-      composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(
-        new THREE.Vector2(innerWidth, innerHeight),
-        0.5,  // strength
-        0.8,  // radius
-        0.3   // threshold
-      ));
-      filmPass = new ShaderPass(FilmGrain);
-      composer.addPass(filmPass);
+        // Post-processing
+        composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        composer.addPass(new UnrealBloomPass(
+          new THREE.Vector2(innerWidth, innerHeight),
+          0.5,  // strength
+          0.8,  // radius
+          0.3   // threshold
+        ));
+        filmPass = new ShaderPass(FilmGrain);
+        composer.addPass(filmPass);
 
-      initFogParticles();
+        initFogParticles();
 
-      document.addEventListener('mousemove', e => {
-        mouseX = (e.clientX / innerWidth  - 0.5) * 2;
-        mouseY = (e.clientY / innerHeight - 0.5) * 2;
-      });
-      window.addEventListener('wheel', () => { scrollBoost = 1; }, { passive: true });
-      el.gardenC.addEventListener('click', onGardenClick);
+        document.addEventListener('mousemove', e => {
+          mouseX = (e.clientX / innerWidth  - 0.5) * 2;
+          mouseY = (e.clientY / innerHeight - 0.5) * 2;
+        });
+        window.addEventListener('wheel', () => { scrollBoost = 1; }, { passive: true });
+        el.gardenC.addEventListener('click', onGardenClick);
+
+        threeReady = true; // Only mark ready AFTER everything succeeds
+        console.log('Three.js garden initialized ✓');
+      } catch(err) {
+        console.error('Three.js init failed:', err);
+        threeReady = false;
+      }
     }
 
     function onThreeResize() {

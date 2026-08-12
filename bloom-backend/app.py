@@ -50,10 +50,13 @@ db = SQLAlchemy(app)
 # ── CORS ─────────────────────────────────────────────────────────────────────
 
 _frontend_url = os.environ.get("FRONTEND_URL", "*")
-if _frontend_url == "*":
-    CORS(app)
-else:
-    CORS(app, origins=[_frontend_url])
+CORS(
+    app,
+    origins=_frontend_url,
+    allow_headers=["Content-Type", "Authorization"],
+    methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    supports_credentials=False,
+)
 
 # ── Model ─────────────────────────────────────────────────────────────────────
 

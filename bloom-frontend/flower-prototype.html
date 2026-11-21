@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bloom — Flower Prototype</title>
+<meta name="description" content="A standalone prototype: flowers grown from thousands of fine pixels, coloured by emotion." />
+<meta name="theme-color" content="#E0D4CC" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #6b5d52;
+    --mist: #9a8a7e;
+    --sky-top: #B8C8D8;
+    --sky-mid: #E0D4CC;
+    --sky-warm: #F5E6D3;
+    --t-xs: clamp(0.72rem, 1.5vw, 0.78rem);
+    --t-s: clamp(0.88rem, 1.8vw, 0.95rem);
+    --t-m: clamp(1rem, 2.2vw, 1.1rem);
+    --sp-1: 8px; --sp-2: 16px; --sp-3: 24px; --sp-4: 32px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'EB Garamond', Georgia, serif; color: var(--ink); }
+  body { background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-warm) 100%); }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #grain { position: fixed; inset: 0; pointer-events: none; opacity: .16; mix-blend-mode: multiply; z-index: 2; }
+
+  #panel {
+    position: fixed; left: var(--sp-3); bottom: var(--sp-3); z-index: 5;
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    max-width: min(320px, calc(100vw - 48px));
+  }
+  #title { font-style: italic; font-size: var(--t-m); letter-spacing: .04em; }
+  #phase { font-size: var(--t-xs); letter-spacing: .14em; text-transform: uppercase; color: var(--mist); min-height: 1.2em; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button, select {
+    font-family: inherit; font-size: var(--t-s); color: var(--ink);
+    background: rgba(255,255,255,.22); border: 1px solid rgba(107,93,82,.28);
+    border-radius: 40px; padding: 7px 15px; cursor: pointer; min-height: 36px;
+    transition: background .3s var(--ease), transform .3s var(--ease), border-color .3s;
+  }
+  button:hover, select:hover { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.5); transform: translateY(-1px); }
+  button:active { transform: translateY(0) scale(.97); }
+  button[aria-pressed="true"] { background: rgba(107,93,82,.16); border-color: rgba(107,93,82,.55); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  label.sl { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-xs); letter-spacing: .1em; color: var(--mist); }
+  label.sl input { flex: 1; accent-color: var(--ink); }
+  #emotions button { text-transform: capitalize; }
+  #hint { position: fixed; top: var(--sp-3); left: 50%; transform: translateX(-50%); z-index: 5; font-size: var(--t-xs); letter-spacing: .14em; color: var(--mist); font-style: italic; text-align: center; padding: 0 var(--sp-3); }
+  #ctl-body { display: flex; flex-direction: column; gap: var(--sp-2); }
+  #ctl-toggle { display: none; align-self: flex-start; }
+  @media (max-width: 600px) {
+    #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); max-width: none; gap: var(--sp-1); }
+    #ctl-toggle { display: inline-block; }
+    #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
+    #panel.open #ctl-body { display: flex; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="An animated flower made of fine pixels" role="img"></canvas>
+<canvas id="grain" aria-hidden="true"></canvas>
+<div id="hint">press space to grow again</div>
+
+<div id="panel">
+  <div id="title">a flower made of pixels</div>
+  <div id="phase" aria-live="polite"></div>
+  <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
+  <div id="ctl-body">
+  <div class="row" id="emotions" role="group" aria-label="Emotion"></div>
+  <label class="sl">intensity <input id="intensity" type="range" min="0" max="100" value="60" aria-label="Emotion intensity" /></label>
+  <label class="sl">speed <input id="speed" type="range" min="25" max="300" value="100" aria-label="Growth speed" /></label>
+  <div class="row">
+    <button id="regrow">Grow again</button>
+    <button id="mode-garden" aria-pressed="false">Garden</button>
+    <button id="mode-glyph" aria-pressed="false">Glyphs</button>
+    <button id="snd" aria-pressed="false">Sound off</button>
+  </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ═══════════════ utilities ═══════════════ */
+const TAU = Math.PI * 2;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hex(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+function rgb2hsl([r, g, b]) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, s = 0; const l = (mx + mn) / 2; if (mx !== mn) { const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h, s, l]; }
+function hsl2rgb([h, s, l]) { const f = (p, q, t) => { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }; if (s === 0) return [l * 255, l * 255, l * 255]; const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255]; }
+function shiftHue(c, dh, ds = 0, dl = 0) { const [h, s, l] = rgb2hsl(c); return hsl2rgb([(h + dh + 1) % 1, clamp(s + ds), clamp(l + dl)]); }
+
+/* ═══════════════ emotions → species + palette ═══════════════
+   primary/secondary: petal base→tip, surreal: the subtly impossible tint at the rim */
+const EMOTIONS = {
+  joy:      { species: 'sunflower', primary: '#F7C948', secondary: '#F49535', surreal: '#ff8a5c', stem: '#4a7c3f', centre: '#4a2f1d' },
+  love:     { species: 'peony',     primary: '#e8657a', secondary: '#f2a0b0', surreal: '#ffb86b', stem: '#5c6a3a', centre: '#e8c860' },
+  sadness:  { species: 'hydrangea', primary: '#8aaec8', secondary: '#b8c8d8', surreal: '#b79ce0', stem: '#5a7a68', centre: '#d8e0ec' },
+  anger:    { species: 'poppy',     primary: '#c03a2b', secondary: '#8b2318', surreal: '#ff7a3a', stem: '#3a4a28', centre: '#201510' },
+  serenity: { species: 'cherry',    primary: '#f5c6d8', secondary: '#e8a8c0', surreal: '#c9f0e0', stem: '#4a6648', centre: '#c0506a' },
+  awe:      { species: 'lotus',     primary: '#5a7ab8', secondary: '#8aabcc', surreal: '#7ee0d0', stem: '#3a5a4a', centre: '#e8d070' },
+  grief:    { species: 'anemone',   primary: '#8a8878', secondary: '#b8b0a0', surreal: '#7a90b8', stem: '#4a4838', centre: '#1c1a22' },
+  fear:     { species: 'jasmine',   primary: '#d8c8a0', secondary: '#c0a870', surreal: '#a0c8e8', stem: '#3a4a30', centre: '#e0d080' }
+};
+
+/* ═══════════════ species anatomy ═══════════════
+   layers: ring of petals; n petals, len, wid (px at scale 1), open = max elevation (rad from vertical),
+   curl = extra bend toward tip, prof = width profile fn(u) in 0..1, notch = tip notch depth,
+   disc = {r, density} central disc */
+const prof = {
+  oval:   u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.7)), 0.6),
+  narrow: u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.9)), 0.8),
+  round:  u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.5)), 0.45),
+  point:  u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 0.85) * (1 - u * 0.1),
+  broad:  u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.55)), 0.55)
+};
+const SPECIES = {
+  sunflower: { layers: [{ n: 21, len: 74, wid: 15, open: 1.38, curl: .25, prof: 'narrow', off: 0 }, { n: 21, len: 66, wid: 14, open: 1.22, curl: .25, prof: 'narrow', off: .5 }], disc: { r: 34, dens: 1.6, rays: 0 }, leaf: { len: 110, wid: 48 }, tilt: .85 },
+  peony:     { layers: [{ n: 8, len: 80, wid: 50, open: 1.1, curl: .45, prof: 'round', off: 0 }, { n: 8, len: 68, wid: 48, open: .85, curl: .5, prof: 'round', off: .5 }, { n: 7, len: 54, wid: 42, open: .6, curl: .55, prof: 'round', off: .2 }, { n: 6, len: 38, wid: 34, open: .35, curl: .5, prof: 'round', off: .7 }], disc: { r: 8, dens: 1.2, rays: 0 }, leaf: { len: 100, wid: 42 }, tilt: .7 },
+  hydrangea: { layers: [{ n: 5, len: 44, wid: 26, open: 1.2, curl: .3, prof: 'round', off: 0, florets: 9 }], disc: { r: 0, dens: 0, rays: 0 }, leaf: { len: 120, wid: 62 }, tilt: .65, cluster: true },
+  poppy:     { layers: [{ n: 4, len: 82, wid: 62, open: 1.25, curl: .65, prof: 'broad', off: 0 }, { n: 4, len: 70, wid: 56, open: 1.0, curl: .7, prof: 'broad', off: .5 }], disc: { r: 16, dens: 1.3, rays: 12 }, leaf: { len: 120, wid: 34 }, tilt: .8 },
+  cherry:    { layers: [{ n: 5, len: 62, wid: 40, open: 1.3, curl: .25, prof: 'round', off: 0, notch: .18 }], disc: { r: 12, dens: 1.1, rays: 18 }, leaf: { len: 90, wid: 38 }, tilt: .8 },
+  lotus:     { layers: [{ n: 9, len: 92, wid: 44, open: .95, curl: .3, prof: 'point', off: 0 }, { n: 8, len: 80, wid: 42, open: .7, curl: .35, prof: 'point', off: .5 }, { n: 7, len: 64, wid: 38, open: .45, curl: .4, prof: 'point', off: .25 }], disc: { r: 12, dens: 1.2, rays: 0 }, leaf: { len: 120, wid: 66 }, tilt: .72 },
+  anemone:   { layers: [{ n: 7, len: 70, wid: 40, open: 1.42, curl: .15, prof: 'oval', off: 0 }], disc: { r: 15, dens: 1.5, rays: 20 }, leaf: { len: 96, wid: 56 }, tilt: .88 },
+  jasmine:   { layers: [{ n: 5, len: 62, wid: 17, open: 1.38, curl: .1, prof: 'narrow', off: 0 }], disc: { r: 5, dens: 1, rays: 0 }, leaf: { len: 78, wid: 28 }, tilt: .9 }
+};
+
+/* ═══════════════ phases (seconds at 1× speed) ═══════════════ */
+const PH = { sprout: [0, 1.5], stem: [1.2, 5.2], leaf: [4.2, 9], bud: [8.4, 13], bloom: [13, 21], breathe: 21 };
+const PHASE_NAMES = [[0, 'seed'], [1.5, 'sprouting'], [5.2, 'leafing'], [9, 'budding'], [13, 'unfolding'], [21, 'breathing']];
+
+/* ═══════════════ the Flower ═══════════════ */
+class Flower {
+  constructor(opts) {
+    this.emotion = opts.emotion; this.intensity = opts.intensity;
+    this.x = opts.x; this.baseY = opts.baseY; this.H = opts.H; this.scaleK = opts.scale || 1;
+    this.t0 = opts.t0 || 0;          // age offset in seconds (garden stages)
+    this.seed = opts.seed || 1337;
+    this.density = opts.density || 1;
+    this.build();
+  }
+  build() {
+    const rnd = mulberry(this.seed);
+    const E = EMOTIONS[this.emotion], S = SPECIES[E.species];
+    const k = this.scaleK * (1.05 + this.intensity * 0.6);                  // head scale grows with intensity
+    this.k = k;
+    const stemH = this.H * (0.42 + this.intensity * 0.3) * this.scaleK;     // 42%–72% of viewport
+    this.stemH = stemH;
+    // stem bezier (final shape)
+    const lean = (rnd() - .5) * 90 * this.scaleK;
+    const P = [[0, 0], [lean * .5, -stemH * .33], [-lean * .8 + (rnd() - .5) * 30, -stemH * .68], [lean * .35, -stemH]];
+    this.P = P;
+    const bz = u => { const a = 1 - u; return [a * a * a * P[0][0] + 3 * a * a * u * P[1][0] + 3 * a * u * u * P[2][0] + u * u * u * P[3][0], a * a * a * P[0][1] + 3 * a * a * u * P[1][1] + 3 * a * u * u * P[2][1] + u * u * u * P[3][1]]; };
+    const bzt = u => { const a = 1 - u; const dx = 3 * a * a * (P[1][0] - P[0][0]) + 6 * a * u * (P[2][0] - P[1][0]) + 3 * u * u * (P[3][0] - P[2][0]); const dy = 3 * a * a * (P[1][1] - P[0][1]) + 6 * a * u * (P[2][1] - P[1][1]) + 3 * u * u * (P[3][1] - P[2][1]); const l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+    this.bz = bz;
+    const D = this.density;
+    const ps = [];
+    const cPrimary = hex(E.primary), cSecond = hex(E.secondary), cSurreal = hex(E.surreal), cStem = hex(E.stem), cCentre = hex(E.centre);
+    const sizeBase = () => 1.5 + rnd() * .5;     // 1.5–2 px
+
+    /* stem */
+    const nStem = Math.round(stemH * 2.6 * D);
+    for (let i = 0; i < nStem; i++) {
+      const u = Math.pow(rnd(), 0.92), [x, y] = bz(u), [tx, ty] = bzt(u);
+      const w = lerp(3.4, 1.5, u) * this.scaleK, off = (rnd() * 2 - 1) * w;
+      const c = mix(shiftHue(cStem, 0, 0, -.04), shiftHue(cStem, .02, .05, .1), clamp(.5 + off / (2 * w) * .8 + (rnd() - .5) * .3));
+      ps.push({ r: 'stem', u, bx: x - ty * off, by: y + tx * off, c, s: sizeBase(), dep: 0, att: u, b: rnd(), jit: rnd() * TAU });
+    }
+    /* leaves — two, alternate, with midrib */
+    this.leaves = [];
+    [[.3, -1], [.56, 1]].forEach(([ua, side], li) => {
+      const [ax, ay] = bz(ua), [tx, ty] = bzt(ua);
+      const len = S.leaf.len * this.scaleK * (0.8 + this.intensity * .3) * (li ? .85 : 1), wid = S.leaf.wid * this.scaleK * (0.8 + this.intensity * .3) * (li ? .85 : 1);
+      const ang = Math.atan2(ty, tx) + side * (.7 + rnd() * .3);           // angle away from stem
+      const nL = Math.round(len * wid * .22 * D);
+      const lg = { ua, ax, ay, ang, len, wid, side };
+      this.leaves.push(lg);
+      for (let i = 0; i < nL; i++) {
+        const u = Math.pow(rnd(), .85), v = rnd() * 2 - 1;
+        const half = wid * .5 * Math.pow(Math.sin(Math.PI * Math.pow(u, .7)), .9);
+        const vein = Math.abs(v) < .06 ? 1 : (Math.abs(Math.sin((u * 7 + Math.abs(v) * 1.6) * Math.PI)) < .08 ? .6 : 0);
+        let c = mix(shiftHue(cStem, .01, .05, .06), shiftHue(cStem, .03, .12, .2), clamp(u * .6 + (rnd() - .5) * .3));
+        if (vein) c = shiftHue(c, 0, -.05, .14 * vein);
+        ps.push({ r: 'leaf', li, u, v, half, c, s: sizeBase(), dep: 0, b: rnd(), jit: rnd() * TAU });
+      }
+    });
+    /* head: petals */
+    this.petals = [];
+    let pid = 0;
+    S.layers.forEach((L, li) => {
+      const profF = prof[L.prof];
+      const nPetals = Math.round(L.n + this.intensity * Math.ceil(L.n * .15));
+      for (let n = 0; n < nPetals; n++) {
+        const th = (n + L.off + (rnd() - .5) * .12) / nPetals * TAU;
+        const pet = { th, len: L.len * k * (0.94 + rnd() * .12), wid: L.wid * k * (L.prof === 'narrow' ? 1 : 1.1) * (0.92 + rnd() * .16), open: L.open * (0.92 + rnd() * .16), curl: L.curl, layer: li, nLayers: S.layers.length, idx: pid++, twist: (rnd() - .5) * .3, notch: L.notch || 0, florets: L.florets || 0 };
+        this.petals.push(pet);
+        const cnt = Math.round(pet.len * pet.wid * (S.cluster ? .26 : .2) * D);
+        for (let i = 0; i < cnt; i++) {
+          const u = Math.pow(rnd(), .8), v = rnd() * 2 - 1;
+          let hw = profF(u);
+          if (pet.notch && u > .82) hw *= 1 - pet.notch * Math.exp(-Math.pow(v * 3, 2)) * ((u - .82) / .18);
+          if (Math.abs(v) > hw) continue;
+          // colour: base→tip gradient, veins, rim surreal tint driven by intensity
+          let c = mix(cSecond, cPrimary, smooth(u * 1.15));
+          const vein = Math.abs(Math.sin(v * 7.5 + pet.idx)) < .07 ? -.07 : 0;
+          const rim = Math.pow(Math.abs(v) / Math.max(hw, .01), 3) * Math.pow(u, 1.5);
+          c = mix(c, cSurreal, clamp(rim * (.25 + this.intensity * .5)));
+          c = shiftHue(c, 0, 0, vein + (li / S.layers.length) * -.05 + (1 - u) * -.04);
+          ps.push({ r: 'petal', p: pet, u, v, c, s: sizeBase(), b: rnd(), jit: rnd() * TAU });
+        }
+      }
+    });
+    /* centre disc */
+    if (S.disc.r > 0) {
+      const R = S.disc.r * k, nD = Math.round(R * R * 1.6 * S.disc.dens * D);
+      for (let i = 0; i < nD; i++) {
+        const a = rnd() * TAU, rr = Math.sqrt(rnd());
+        const spiral = Math.abs(Math.sin(a * 5 + rr * 10)) < .12;           // phyllotaxis-like texture
+        let c = mix(cCentre, shiftHue(cCentre, .03, .1, .22), clamp(rr * .9 + (rnd() - .5) * .3));
+        if (spiral) c = shiftHue(c, 0, 0, .1);
+        ps.push({ r: 'disc', a, rr: rr * R, c, s: sizeBase(), b: rnd(), jit: rnd() * TAU });
+      }
+      for (let i = 0; i < S.disc.rays; i++) {   // stamens
+        const a = i / S.disc.rays * TAU + rnd() * .2;
+        for (let j = 0; j < 14; j++) ps.push({ r: 'disc', a, rr: R * (.4 + j * .07), c: shiftHue(cCentre, 0, .1, .25), s: 1.5, b: rnd(), jit: rnd() * TAU, stamen: true });
+      }
+    }
+    /* sepals (bud casing) */
+    const cSep = shiftHue(cStem, .02, .0, .04);
+    for (let n = 0; n < 5; n++) {
+      const th = n / 5 * TAU + rnd() * .3, len = 30 * k, wid = 12 * k;
+      const pet = { th, len, wid, open: 2.6, curl: .2, layer: -1, nLayers: 1, idx: pid++, twist: 0, notch: 0 };
+      this.petals.push(pet);
+      for (let i = 0; i < len * wid * .45 * D; i++) {
+        const u = Math.pow(rnd(), .8), v = (rnd() * 2 - 1) * prof.point(u);
+        ps.push({ r: 'sepal', p: pet, u, v, c: mix(cSep, shiftHue(cSep, .02, .1, .12), u), s: sizeBase(), b: rnd(), jit: rnd() * TAU });
+      }
+    }
+    /* seed (visible at start) */
+    for (let i = 0; i < 30; i++) ps.push({ r: 'seed', a: rnd() * TAU, rr: rnd() * 5, c: mix([90, 66, 44], [140, 104, 68], rnd()), s: 1.5 + rnd() * .5, b: rnd(), jit: rnd() * TAU });
+    this.ps = ps;
+    this.stemH = stemH;
+    this.tipX = P[3][0]; this.tipY = P[3][1];
+    this.tilt = S.tilt;
+  }
+
+  phaseAt(t) { let n = PHASE_NAMES[0][1]; for (const [s, name] of PHASE_NAMES) if (t >= s) n = name; return n; }
+
+  /* positions are computed from growth state each frame */
+  step(t, sway, out, DPR) {
+    const stemG = easeOut((t - PH.stem[0]) / (PH.stem[1] - PH.stem[0]));
+    const budG = smooth((t - PH.bud[0]) / (PH.bud[1] - PH.bud[0]));
+        const sproutG = smooth(t / PH.sprout[1]);
+    const swayAt = (u) => Math.sin(t * .8 + this.seed) * 2.6 * u * u * this.scaleK + Math.sin(t * .37 + this.seed * 2) * 1.6 * u * u * this.scaleK;
+    const ox = this.x, oy = this.baseY;
+    const cosT = Math.cos(this.tilt), sinT = Math.sin(this.tilt);
+    const tipSway = swayAt(1), tx = this.tipX + tipSway, ty = this.tipY * stemG;
+    const gt = this.tipY;      // tip y at full growth
+    const cx = ox + tx, cy = oy + this.tipY;   // head centre (full)
+    const leafG = [smooth((t - PH.leaf[0]) / 3.6), smooth((t - PH.leaf[0] - 1.2) / 3.6)];
+    const bloomPhase = t - PH.bloom[0];
+    const nOut = out.n;
+    let count = 0;
+    const ps = this.ps;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      let x = 0, y = 0, vis = 1, depth = 0, light = 0;
+      switch (p.r) {
+        case 'seed': {
+          const fade = 1 - smooth((t - 1.2) / 1.2);
+          if (fade <= 0) continue;
+          x = ox + Math.cos(p.a) * p.rr; y = oy - 2 + Math.sin(p.a) * p.rr * .5; vis = fade; break;
+        }
+        case 'stem': {
+          if (p.u > stemG) continue;
+          const born = (p.u / Math.max(stemG, .001));
+          vis = clamp((stemG - p.u) * 14);
+          x = ox + p.bx + swayAt(p.att); y = oy + p.by;
+          // fine drift on the growing tip
+          const settle = clamp((stemG - p.u) * 6);
+          x += Math.sin(p.jit + t * 3) * (1 - settle) * 5; y += (1 - settle) * 6;
+          break;
+        }
+        case 'leaf': {
+          const g = leafG[p.li]; if (g <= p.u * .7) continue;
+          const lf = this.leaves[p.li];
+          const grow = clamp((g - p.u * .7) / .3);
+          vis = grow;
+          const su = p.u * g, sv = p.v * p.half * g;
+          // leaf droops slightly toward tip
+          const droop = su * lf.len * (.001 + .0006 * lf.side);
+          const a = lf.ang + su * .5 * lf.side * -1 * .5;
+          const lx = Math.cos(a) * su * lf.len - Math.sin(a) * sv;
+          const ly = Math.sin(a) * su * lf.len + Math.cos(a) * sv + su * su * lf.len * .15;
+          x = ox + lf.ax + swayAt(lf.ua) + lx + Math.sin(t * 1.1 + p.jit * .1 + lf.ua) * su * 1.3; y = oy + lf.ay + ly;
+          light = (-Math.sin(a) * .05); break;
+        }
+        case 'disc': {
+          if (budG <= 0.4) continue;
+          const g = smooth((budG - .4) / .6);
+          vis = g;
+          const R = p.rr;
+          // disc faces viewer; foreshortened by head tilt
+          const dx = Math.cos(p.a) * R, dz = Math.sin(p.a) * R;
+          const lift = p.stamen ? (bloomPhase > 0 ? smooth(bloomPhase / 6) : 0) * 6 : 0;
+          x = cx + dx * g + swayAt(1); y = cy + (dz * sinT - (p.stamen ? lift : 0)) * g * .9 - 1;
+          depth = dz * cosT; break;
+        }
+        case 'sepal': case 'petal': {
+          const pet = p.p;
+          if (p.r === 'petal' && budG <= 0) continue;
+          if (p.r === 'sepal' && budG <= 0) continue;
+          const isSep = p.r === 'sepal';
+          const grow = isSep ? 1 : smooth(budG * (1.05 - pet.layer * .05)) ;
+          // staggered opening: outer petals first, then in; per petal delay
+          const delay = isSep ? 0 : (pet.layer / Math.max(pet.nLayers, 1)) * .35 + (pet.idx % 5) * .03;
+          let open = isSep ? smooth(bloomPhase / 9) : smooth(clamp((bloomG(bloomPhase) - delay) / (1 - delay)));
+          // bud: tight, closed petals; reveal growth from tip-first sprout
+          const closedScale = isSep ? 1 : lerp(.22, 1, grow);
+          const L = pet.len * closedScale;
+          const s = p.u * L;
+          if (!isSep) { vis = clamp(grow * 6 - p.u * 2); if (vis <= 0) continue; }
+          // elevation from vertical: closed = ~.14 rad (tight bud) → pet.open
+          const phi0 = isSep ? .12 : .1 + pet.layer * .04;
+          let phi = lerp(phi0, pet.open, open);
+          // breathing flex after bloom
+          if (t > PH.bloom[1]) phi += Math.sin(t * .6 + pet.idx * .9) * .02;
+          // curl progressively bends the petal outward along length
+          const curl = pet.curl * (isSep ? 1 : (.25 + .75 * open));
+          const phiS = phi + curl * p.u * .9 - (isSep ? 0 : (1 - open) * p.u * .08);
+          // integrate simple 2‑segment bend: first half at phi, second at phiS
+          const half = Math.min(s, L * .5), rest = Math.max(0, s - L * .5);
+          let rad = Math.sin(phi) * half + Math.sin(phiS) * rest;
+          let up = Math.cos(phi) * half + Math.cos(phiS) * rest;
+          const wv = p.v * pet.wid * closedScale * (1 - (1 - open) * .35 * (isSep ? 0 : 1)) * .5;
+          const th = pet.th + pet.twist * open;
+          // basis: radial (cosθ, sinθ) in the horizontal plane, tangent perpendicular
+          const rx = Math.cos(th), rz = Math.sin(th), tX = -rz, tZ = rx;
+          // cup the petal edge up slightly
+          const cup = Math.abs(p.v) * Math.abs(p.v) * pet.wid * .12 * open;
+          const X = rx * rad + tX * wv, Z = rz * rad + tZ * wv, Yh = up + cup;
+          x = cx + X + swayAt(1);
+          y = cy - Yh * cosT + Z * sinT;          // head seen from slightly above: near petals sit lower
+          depth = Z;                              // nearer petals paint last
+          light = (Z / (pet.len + 1)) * .06 + (p.u - .5) * .05;
+          break;
+        }
+      }
+      if (vis <= 0) continue;
+      // grain / shimmer (Fujifilm-ish): fixed per-particle luminance noise + slow flicker
+      const shimmer = 1 + (p.b - .5) * .18 + Math.sin(t * 1.6 + p.jit) * .025 * (t > PH.bloom[1] ? 1 : .4);
+      let [r, g, b] = p.c;
+      const l = light * 255;
+      r = clamp((r + l) * shimmer, 0, 255); g = clamp((g + l) * shimmer, 0, 255); b = clamp((b + l) * shimmer, 0, 255);
+      const idx = count * 7;
+      out.d[idx] = x; out.d[idx + 1] = y; out.d[idx + 2] = r; out.d[idx + 3] = g; out.d[idx + 4] = b;
+      out.d[idx + 5] = clamp(vis) * (p.r === 'seed' ? 1 : .94); out.d[idx + 6] = p.s;
+      out.z[count] = depth + (p.r === 'disc' ? 2 : 0) + (p.r === 'leaf' ? -200 : p.r === 'stem' ? -300 : 0);
+      out.o[count] = count; count++;
+    }
+    out.n = count; return count;
+  }
+}
+// opening progress helper (0..1 across bloom phase, with a soft ease)
+function bloomG(bp) { return smooth(bp / (PH.bloom[1] - PH.bloom[0])); }
+
+/* ═══════════════ renderer / app state ═══════════════ */
+const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', { alpha: true });
+const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const state = { emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
+const sortKeys = new Float64Array(30000), idxArr = new Uint32Array(30000);
+const colCache = new Map();
+function colStr(r, g, b, a) { const k = ((r >> 2) << 16 | (g >> 2) << 8 | (b >> 2)) * 16 + Math.round(a * 15); let v = colCache.get(k); if (!v) { v = `rgba(${(r >> 2) << 2},${(g >> 2) << 2},${(b >> 2) << 2},${(Math.round(a * 15) / 15).toFixed(2)})`; colCache.set(k, v); } return v; }
+const buf = { n: 0, d: new Float32Array(7 * 30000), z: new Float32Array(30000), o: new Uint32Array(30000) };
+const GLYPHS = ' .·:;+*xo#@';
+const isMobile = () => matchMedia('(max-width: 600px)').matches;
+
+function resize() {
+  state.DPR = Math.min(window.devicePixelRatio || 1, 2);
+  state.W = innerWidth; state.H = innerHeight;
+  canvas.width = state.W * state.DPR; canvas.height = state.H * state.DPR;
+  
+  paintGrain();
+  rebuild(false);
+}
+function paintGrain() {
+  const w = Math.ceil(state.W / 2), h = Math.ceil(state.H / 2);
+  grain.width = w; grain.height = h; grain.style.width = '100%'; grain.style.height = '100%';
+  const im = gctx.createImageData(w, h), rnd = mulberry(7);
+  for (let i = 0; i < im.data.length; i += 4) { const v = 200 + rnd() * 55 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 * (rnd() * .5); }
+  gctx.putImageData(im, 0, 0);
+}
+function rebuild(restart = true) {
+  const { W, H } = state;
+  const baseY = isMobile() ? H - 104 : H - Math.max(8, H * .02);
+  const density = isMobile() ? .6 : 1;
+  const hScale = Math.min(1, W / 900);
+  const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
+  state.flowers = [];
+  if (!state.garden) {
+    state.flowers.push(new Flower({ emotion: state.emotion, intensity: state.intensity, x: W / 2, baseY, H: H * .86, scale: sizeK, seed: 4242, density }));
+  } else {
+    const keys = Object.keys(EMOTIONS), n = W < 700 ? 4 : 7;
+    for (let i = 0; i < n; i++) {
+      const em = i === 3 || (n === 4 && i === 1) ? state.emotion : keys[(i * 3 + 1) % keys.length];
+      const sc = [.55, .8, .62, 1, .7, .85, .5][i % 7] * sizeK;
+      const lo = W > 900 ? 380 : W * .06, x = lo + (W - lo - W * .05) * ((i + .5) / n) + (i % 2 ? 14 : -10);
+      const age = [26, 14, 9, 26, 6.5, 19, 11.5][i % 7];       // different stages of life
+      state.flowers.push(new Flower({ emotion: em, intensity: [.4, .75, .55, .6, .9, .3, .7][i % 7], x, baseY: baseY + (i % 2 ? -6 : 4), H: H * .86, scale: sc, seed: 100 + i * 37, t0: -age + 0, density: density * .75 }));
+      state.flowers[i].age0 = age;
+    }
+  }
+  if (restart) state.t = 0;
+  state.gardenStart = 0;
+  if (reduced) state.t = 22;
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  const dt = Math.min(.05, (now - (draw.last || now)) / 1000); draw.last = now;
+  state.t += dt * state.speed;
+  const { W, H, DPR } = state;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  // soft ground haze so the stem seems rooted
+  const gh = ctx.createLinearGradient(0, H - 90, 0, H);
+  gh.addColorStop(0, 'rgba(245,230,211,0)'); gh.addColorStop(1, 'rgba(245,230,211,.55)');
+  ctx.fillStyle = gh; ctx.fillRect(0, H - 90, W, 90);
+
+  let total = 0;
+  const fl = state.flowers;
+  // garden: draw in order so shorter ones sit behind
+  const order = state.garden ? fl.map((f, i) => i).sort((a, b) => fl[a].scaleK - fl[b].scaleK) : fl.map((f, i) => i);
+  for (const fi of order) {
+    const f = fl[fi];
+    const t = state.garden ? Math.max(0, state.t * .15 + f.age0) : state.t;   // garden flowers drift slowly through life
+    const tt = state.garden ? Math.min(t, 30) : state.t;
+    buf.n = 0;
+    f.step(tt, 0, buf, DPR);
+    const n = buf.n; total += n;
+    // depth sort (painter's algorithm) with an index sort on typed array
+    const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 32768) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 32768;
+    if (state.glyph) {
+      ctx.font = '9px "Courier New", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      for (let j = 0; j < n; j++) {
+        const i = idx[j] * 7, d = buf.d;
+        const lum = (d[i + 2] * .3 + d[i + 3] * .59 + d[i + 4] * .11) / 255;
+        const ch = GLYPHS[clamp(Math.floor((1 - lum) * GLYPHS.length * 1.1), 1, GLYPHS.length - 1)];
+        ctx.fillStyle = `rgba(${d[i + 2] | 0},${d[i + 3] | 0},${d[i + 4] | 0},${d[i + 5]})`;
+        ctx.fillText(ch, d[i], d[i + 1]);
+      }
+    } else {
+      // batch by quantised colour to cut fillStyle churn
+      let lastS = '';
+      for (let j = 0; j < n; j++) {
+        const i = idx[j] * 7, d = buf.d;
+        const cs = colStr(d[i + 2] | 0, d[i + 3] | 0, d[i + 4] | 0, d[i + 5]);
+        if (cs !== lastS) { ctx.fillStyle = cs; lastS = cs; }
+        const s = d[i + 6];
+        ctx.fillRect(Math.round(d[i] * DPR) / DPR, Math.round(d[i + 1] * DPR) / DPR, s, s);
+      }
+    }
+  }
+  // phase + audio cues (single-flower mode)
+  const phase = state.garden ? 'a garden of many seasons' : f0phase();
+  if (phase !== state.lastPhase) { state.lastPhase = phase; document.getElementById('phase').textContent = phase + ' · ' + total.toLocaleString() + ' pixels'; if (!state.garden) chime(phase); }
+  draw.frames = (draw.frames || 0) + 1;
+  if (draw.frames % 30 === 0) document.getElementById('phase').textContent = phase + ' · ' + total.toLocaleString() + ' pixels';
+  window.__bloom = { particles: total, t: state.t, phase };
+}
+function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
+
+/* ═══════════════ sound — soft pentatonic chimes on phase changes (opt-in) ═══════════════ */
+let actx = null;
+const NOTES = { seed: 261.63, sprouting: 293.66, leafing: 329.63, budding: 392, unfolding: 440, breathing: 523.25 };
+function chime(phase) {
+  if (!state.sound || !actx || !NOTES[phase]) return;
+  const now = actx.currentTime, o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine'; o2.type = 'sine'; o.frequency.value = NOTES[phase]; o2.frequency.value = NOTES[phase] * 2.003;
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(.06, now + .08); g.gain.exponentialRampToValueAtTime(.0001, now + 3.2);
+  o.connect(g); o2.connect(g); g.connect(actx.destination); o.start(now); o2.start(now); o.stop(now + 3.3); o2.stop(now + 3.3);
+}
+
+/* ═══════════════ UI ═══════════════ */
+const emWrap = document.getElementById('emotions');
+Object.keys(EMOTIONS).forEach(k => {
+  const b = document.createElement('button'); b.textContent = k; b.dataset.k = k; b.setAttribute('aria-pressed', k === state.emotion);
+  b.style.borderColor = EMOTIONS[k].primary + '99';
+  b.onclick = () => { state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
+  emWrap.appendChild(b);
+});
+document.getElementById('intensity').oninput = e => { state.intensity = e.target.value / 100; const keep = state.t; rebuild(false); state.t = keep; };
+document.getElementById('speed').oninput = e => { state.speed = e.target.value / 100; };
+document.getElementById('regrow').onclick = () => { rebuild(true); };
+document.getElementById('ctl-toggle').onclick = e => { const o = document.getElementById('panel').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
+const gBtn = document.getElementById('mode-garden'), glBtn = document.getElementById('mode-glyph'), sBtn = document.getElementById('snd');
+gBtn.onclick = () => { state.garden = !state.garden; gBtn.setAttribute('aria-pressed', state.garden); rebuild(true); state.lastPhase = ''; };
+glBtn.onclick = () => { state.glyph = !state.glyph; glBtn.setAttribute('aria-pressed', state.glyph); };
+sBtn.onclick = () => {
+  state.sound = !state.sound; sBtn.setAttribute('aria-pressed', state.sound); sBtn.textContent = state.sound ? 'Sound on' : 'Sound off';
+  if (state.sound && !actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx && actx.state === 'suspended') actx.resume();
+};
+addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); rebuild(true); } });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const keep = state.t; resize(); state.t = keep; }, 150); });
+// query params for deep-linking/testing: ?emotion=joy&intensity=80&garden=1&t=30
+const q = new URLSearchParams(location.search);
+if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emotion'); [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === state.emotion)); }
+if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
+if (q.get('garden') === '1') { state.garden = true; gBtn.setAttribute('aria-pressed', true); }
+if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-pressed', true); }
+resize();
+if (q.get('t')) state.t = +q.get('t');
+requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

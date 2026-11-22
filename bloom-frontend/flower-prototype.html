@@ -58,6 +58,10 @@
     #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
     #panel.open #ctl-body { display: flex; }
   }
+  #dev { position: fixed; right: var(--sp-3); top: var(--sp-3); z-index: 6; width: min(360px, calc(100vw - 48px)); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--t-xs); }
+  #dev[hidden] { display: none; }
+  #dev textarea { height: 220px; font: 11px/1.4 Consolas, monospace; background: rgba(255,255,255,.55); border: 1px solid rgba(107,93,82,.3); border-radius: 12px; padding: 8px; color: var(--ink); resize: vertical; }
+  #dev pre { white-space: pre-wrap; color: var(--mist); max-height: 90px; overflow: auto; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -81,6 +85,12 @@
     <button id="snd" aria-pressed="false">Sound off</button>
   </div>
   </div>
+</div>
+
+<div id="dev" hidden>
+  <div class="row"><strong>spec harness</strong><button id="dev-plant">Plant spec</button><button id="dev-next">Next example</button></div>
+  <textarea id="dev-json" spellcheck="false" aria-label="Flower spec JSON"></textarea>
+  <pre id="dev-log" aria-live="polite"></pre>
 </div>
 
 <script>
@@ -135,6 +145,93 @@ const SPECIES = {
   jasmine:   { layers: [{ n: 5, len: 62, wid: 17, open: 1.38, curl: .1, prof: 'narrow', off: 0 }], disc: { r: 5, dens: 1, rays: 0 }, leaf: { len: 78, wid: 28 }, tilt: .9 }
 };
 
+/* ═══════════════ FlowerSpec seam ═══════════════
+   Everything the renderer needs to know about ONE flower lives in a resolved spec (schema bloom.flower/1).
+   Manual selection builds a spec from the presets above; an API can supply one directly.
+   resolveSpec() validates and clamps and never throws, so untrusted (AI-written) specs are safe to feed in. */
+const SCHEMA = 'bloom.flower/1';
+const HEX = /^#[0-9a-f]{6}$/i;
+const deepCopy = o => JSON.parse(JSON.stringify(o));
+function num(v, lo, hi, dflt, warn, label) {
+  const n = typeof v === 'number' ? v : parseFloat(v);
+  if (!isFinite(n)) { if (v !== undefined && v !== null) warn(`${label}: not a number, using ${dflt}`); return dflt; }
+  if (n < lo || n > hi) warn(`${label}: ${n} clamped to ${lo}..${hi}`);
+  return Math.min(hi, Math.max(lo, n));
+}
+function defaultPaletteFor(species) {
+  const k = Object.keys(EMOTIONS).find(key => EMOTIONS[key].species === species) || 'love';
+  const { primary, secondary, surreal, stem, centre } = EMOTIONS[k];
+  return { primary, secondary, surreal, stem, centre };
+}
+/* the manual path: an emotion key + intensity becomes a spec, exactly reproducing the old presets */
+function presetToSpec(emotion, intensity = .6, seed = 4242) {
+  const key = EMOTIONS[emotion] ? emotion : 'love';
+  const E = EMOTIONS[key];
+  return { schema: SCHEMA, seed, interpretation: { emotions: [{ name: key, weight: 1 }] },
+           flower: { species: E.species, intensity, palette: defaultPaletteFor(E.species) } };
+}
+function resolveSpec(input) {
+  const warnings = [], warn = m => warnings.push(m);
+  let src = input;
+  if (typeof src === 'string') { try { src = JSON.parse(src); } catch (e) { warn('spec is not valid JSON; using a default flower'); src = {}; } }
+  if (!src || typeof src !== 'object' || Array.isArray(src)) { warn('spec is not an object; using a default flower'); src = {}; }
+  if (src.schema && src.schema !== SCHEMA) warn(`unknown schema "${src.schema}", reading it as ${SCHEMA}`);
+  const fl = src.flower && typeof src.flower === 'object' ? src.flower : {};
+
+  let species = fl.species;
+  if (!SPECIES[species]) { if (species !== undefined) warn(`unknown species "${species}", using peony`); species = 'peony'; }
+  const base = deepCopy(SPECIES[species]);
+  const ov = fl.anatomyOverrides && typeof fl.anatomyOverrides === 'object' ? fl.anatomyOverrides : {};
+
+  let layers = base.layers;
+  if (Array.isArray(ov.layers) && ov.layers.length) {
+    if (ov.layers.length > 6) warn('layers: more than 6, extra layers ignored');
+    layers = ov.layers.slice(0, 6).map((L, i) => {
+      L = L && typeof L === 'object' ? L : {};
+      const d = base.layers[Math.min(i, base.layers.length - 1)], w = (m) => warn(m), lb = `layers[${i}]`;
+      let p = L.prof !== undefined ? L.prof : L.profile;
+      if (!prof[p]) { if (p !== undefined) warn(`${lb}.profile "${p}" unknown (${Object.keys(prof).join('/')}), using ${d.prof}`); p = d.prof; }
+      return { n: Math.round(num(L.n, 1, 40, d.n, w, lb + '.n')), len: num(L.len, 10, 200, d.len, w, lb + '.len'), wid: num(L.wid, 4, 140, d.wid, w, lb + '.wid'),
+               open: num(L.open, 0, 1.6, d.open, w, lb + '.open'), curl: num(L.curl, 0, 1, d.curl, w, lb + '.curl'), prof: p,
+               off: num(L.off !== undefined ? L.off : L.offset, 0, 1, d.off, w, lb + '.offset'), notch: num(L.notch, 0, .5, d.notch || 0, w, lb + '.notch') };
+    });
+  }
+  let disc = base.disc;
+  if (ov.disc && typeof ov.disc === 'object') {
+    const o = ov.disc, d = base.disc;
+    disc = { r: num(o.r, 0, 60, d.r, warn, 'disc.r'), dens: num(o.dens !== undefined ? o.dens : o.density, 0, 3, d.dens, warn, 'disc.density'),
+             rays: Math.round(num(o.rays, 0, 40, d.rays, warn, 'disc.rays')) };
+  }
+  let leaf = base.leaf;
+  if (ov.leaf && typeof ov.leaf === 'object') leaf = { len: num(ov.leaf.len, 20, 220, base.leaf.len, warn, 'leaf.len'), wid: num(ov.leaf.wid, 8, 140, base.leaf.wid, warn, 'leaf.wid') };
+  const tilt = ov.tilt !== undefined ? num(ov.tilt, .3, 1.2, base.tilt, warn, 'tilt') : base.tilt;
+
+  const pIn = fl.palette && typeof fl.palette === 'object' ? { ...fl.palette } : {};
+  if (pIn.rim !== undefined && pIn.surreal === undefined) pIn.surreal = pIn.rim;
+  if (Array.isArray(pIn.petalStops) && pIn.petalStops.length >= 2) {
+    const first = pIn.petalStops[0] && pIn.petalStops[0].color, last = pIn.petalStops[pIn.petalStops.length - 1] && pIn.petalStops[pIn.petalStops.length - 1].color;
+    if (pIn.secondary === undefined) pIn.secondary = first;
+    if (pIn.primary === undefined) pIn.primary = last;
+    if (pIn.petalStops.length > 2) warn('palette.petalStops: only the first and last stop are used for now');
+  }
+  const dp = defaultPaletteFor(species), palette = {};
+  for (const key of ['primary', 'secondary', 'surreal', 'stem', 'centre']) {
+    if (typeof pIn[key] === 'string' && HEX.test(pIn[key])) palette[key] = pIn[key];
+    else { if (pIn[key] !== undefined) warn(`palette.${key}: "${pIn[key]}" is not a #rrggbb colour, using ${dp[key]}`); palette[key] = dp[key]; }
+  }
+  const intensity = num(fl.intensity, 0, 1, .6, warn, 'intensity');
+  const seed = isFinite(src.seed) && src.seed !== null ? Math.max(1, Math.floor(Math.abs(src.seed))) : 4242;
+
+  // particle budget: a hostile or over-generous spec must not be able to freeze the page
+  const area = layers.reduce((a, L) => a + L.n * L.len * L.wid, 0), AREA_CAP = 120000;
+  let densityScale;
+  if (area > AREA_CAP) { densityScale = Math.max(.02, AREA_CAP / area); warn('petal area is very large; particle density reduced to ' + Math.round(densityScale * 100) + '%'); }
+  const spec = { ...src, schema: SCHEMA, seed,
+    flower: { ...fl, species, intensity, palette, anatomy: { layers, disc, leaf, tilt, cluster: !!base.cluster } } };
+  if (densityScale) spec.flower.densityScale = densityScale; else delete spec.flower.densityScale;
+  return { spec, warnings };
+}
+
 /* ═══════════════ phases (seconds at 1× speed) ═══════════════ */
 const PH = { sprout: [0, 1.5], stem: [1.2, 5.2], leaf: [4.2, 9], bud: [8.4, 13], bloom: [13, 21], breathe: 21 };
 const PHASE_NAMES = [[0, 'seed'], [1.5, 'sprouting'], [5.2, 'leafing'], [9, 'budding'], [13, 'unfolding'], [21, 'breathing']];
@@ -142,16 +239,18 @@ const PHASE_NAMES = [[0, 'seed'], [1.5, 'sprouting'], [5.2, 'leafing'], [9, 'bud
 /* ═══════════════ the Flower ═══════════════ */
 class Flower {
   constructor(opts) {
-    this.emotion = opts.emotion; this.intensity = opts.intensity;
+    // a resolved spec is the single source of truth; the legacy {emotion, intensity, seed} options still work
+    this.spec = opts.spec || resolveSpec(presetToSpec(opts.emotion, opts.intensity, opts.seed)).spec;
+    this.intensity = this.spec.flower.intensity;
     this.x = opts.x; this.baseY = opts.baseY; this.H = opts.H; this.scaleK = opts.scale || 1;
     this.t0 = opts.t0 || 0;          // age offset in seconds (garden stages)
-    this.seed = opts.seed || 1337;
+    this.seed = opts.seed || this.spec.seed || 1337;
     this.density = opts.density || 1;
     this.build();
   }
   build() {
     const rnd = mulberry(this.seed);
-    const E = EMOTIONS[this.emotion], S = SPECIES[E.species];
+    const E = this.spec.flower.palette, S = this.spec.flower.anatomy;
     const k = this.scaleK * (1.05 + this.intensity * 0.6);                  // head scale grows with intensity
     this.k = k;
     const stemH = this.H * (0.42 + this.intensity * 0.3) * this.scaleK;     // 42%–72% of viewport
@@ -163,7 +262,7 @@ class Flower {
     const bz = u => { const a = 1 - u; return [a * a * a * P[0][0] + 3 * a * a * u * P[1][0] + 3 * a * u * u * P[2][0] + u * u * u * P[3][0], a * a * a * P[0][1] + 3 * a * a * u * P[1][1] + 3 * a * u * u * P[2][1] + u * u * u * P[3][1]]; };
     const bzt = u => { const a = 1 - u; const dx = 3 * a * a * (P[1][0] - P[0][0]) + 6 * a * u * (P[2][0] - P[1][0]) + 3 * u * u * (P[3][0] - P[2][0]); const dy = 3 * a * a * (P[1][1] - P[0][1]) + 6 * a * u * (P[2][1] - P[1][1]) + 3 * u * u * (P[3][1] - P[2][1]); const l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
     this.bz = bz;
-    const D = this.density;
+    const D = this.density * (this.spec.flower.densityScale || 1);
     const ps = [];
     const cPrimary = hex(E.primary), cSecond = hex(E.secondary), cSurreal = hex(E.surreal), cStem = hex(E.stem), cCentre = hex(E.centre);
     const sizeBase = () => 1.5 + rnd() * .5;     // 1.5–2 px
@@ -367,6 +466,7 @@ class Flower {
       let [r, g, b] = p.c;
       const l = light * 255;
       r = clamp((r + l) * shimmer, 0, 255); g = clamp((g + l) * shimmer, 0, 255); b = clamp((b + l) * shimmer, 0, 255);
+      if (count >= out.z.length) break;                // never write past the buffers
       const idx = count * 7;
       out.d[idx] = x; out.d[idx + 1] = y; out.d[idx + 2] = r; out.d[idx + 3] = g; out.d[idx + 4] = b;
       out.d[idx + 5] = clamp(vis) * (p.r === 'seed' ? 1 : .94); out.d[idx + 6] = p.s;
@@ -383,11 +483,11 @@ function bloomG(bp) { return smooth(bp / (PH.bloom[1] - PH.bloom[0])); }
 const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', { alpha: true });
 const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
-const sortKeys = new Float64Array(30000), idxArr = new Uint32Array(30000);
+const state = { spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
+const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000);
 const colCache = new Map();
 function colStr(r, g, b, a) { const k = ((r >> 2) << 16 | (g >> 2) << 8 | (b >> 2)) * 16 + Math.round(a * 15); let v = colCache.get(k); if (!v) { v = `rgba(${(r >> 2) << 2},${(g >> 2) << 2},${(b >> 2) << 2},${(Math.round(a * 15) / 15).toFixed(2)})`; colCache.set(k, v); } return v; }
-const buf = { n: 0, d: new Float32Array(7 * 30000), z: new Float32Array(30000), o: new Uint32Array(30000) };
+const buf = { n: 0, d: new Float32Array(7 * 80000), z: new Float32Array(80000), o: new Uint32Array(80000) };
 const GLYPHS = ' .·:;+*xo#@';
 const isMobile = () => matchMedia('(max-width: 600px)').matches;
 
@@ -406,6 +506,7 @@ function paintGrain() {
   for (let i = 0; i < im.data.length; i += 4) { const v = 200 + rnd() * 55 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 * (rnd() * .5); }
   gctx.putImageData(im, 0, 0);
 }
+const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
   const { W, H } = state;
   const baseY = isMobile() ? H - 104 : H - Math.max(8, H * .02);
@@ -414,15 +515,16 @@ function rebuild(restart = true) {
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
   state.flowers = [];
   if (!state.garden) {
-    state.flowers.push(new Flower({ emotion: state.emotion, intensity: state.intensity, x: W / 2, baseY, H: H * .86, scale: sizeK, seed: 4242, density }));
+    state.flowers.push(new Flower({ spec: state.spec || specFor(state.emotion, state.intensity, 4242), x: W / 2, baseY, H: H * .86, scale: sizeK, density }));
   } else {
     const keys = Object.keys(EMOTIONS), n = W < 700 ? 4 : 7;
     for (let i = 0; i < n; i++) {
-      const em = i === 3 || (n === 4 && i === 1) ? state.emotion : keys[(i * 3 + 1) % keys.length];
+      const featured = i === 3 || (n === 4 && i === 1), em = featured ? state.emotion : keys[(i * 3 + 1) % keys.length];
       const sc = [.55, .8, .62, 1, .7, .85, .5][i % 7] * sizeK;
       const lo = W > 900 ? 380 : W * .06, x = lo + (W - lo - W * .05) * ((i + .5) / n) + (i % 2 ? 14 : -10);
       const age = [26, 14, 9, 26, 6.5, 19, 11.5][i % 7];       // different stages of life
-      state.flowers.push(new Flower({ emotion: em, intensity: [.4, .75, .55, .6, .9, .3, .7][i % 7], x, baseY: baseY + (i % 2 ? -6 : 4), H: H * .86, scale: sc, seed: 100 + i * 37, t0: -age + 0, density: density * .75 }));
+      const gSpec = featured && state.spec ? state.spec : specFor(em, [.4, .75, .55, .6, .9, .3, .7][i % 7], 100 + i * 37);
+      state.flowers.push(new Flower({ spec: gSpec, x, baseY: baseY + (i % 2 ? -6 : 4), H: H * .86, scale: sc, t0: -age + 0, density: density * .75 }));
       state.flowers[i].age0 = age;
     }
   }
@@ -460,7 +562,7 @@ function draw(now) {
     f.step(tt, 0, buf, DPR);
     const n = buf.n; total += n;
     // depth sort (painter's algorithm) with an index sort on typed array
-    const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 32768) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 32768;
+    const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 131072) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 131072;
     if (state.glyph) {
       ctx.font = '9px "Courier New", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
       for (let j = 0; j < n; j++) {
@@ -535,10 +637,10 @@ const emWrap = document.getElementById('emotions');
 Object.keys(EMOTIONS).forEach(k => {
   const b = document.createElement('button'); b.textContent = k; b.dataset.k = k; b.setAttribute('aria-pressed', k === state.emotion);
   b.style.borderColor = EMOTIONS[k].primary + '99';
-  b.onclick = () => { state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
+  b.onclick = () => { state.spec = null; state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
   emWrap.appendChild(b);
 });
-document.getElementById('intensity').oninput = e => { state.intensity = e.target.value / 100; const keep = state.t; rebuild(false); state.t = keep; };
+document.getElementById('intensity').oninput = e => { state.intensity = e.target.value / 100; if (state.spec) state.spec = { ...state.spec, flower: { ...state.spec.flower, intensity: state.intensity } }; const keep = state.t; rebuild(false); state.t = keep; };
 document.getElementById('speed').oninput = e => { state.speed = e.target.value / 100; };
 document.getElementById('regrow').onclick = () => { rebuild(true); };
 document.getElementById('ctl-toggle').onclick = e => { const o = document.getElementById('panel').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
@@ -558,7 +660,51 @@ if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emo
 if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
 if (q.get('garden') === '1') { state.garden = true; gBtn.setAttribute('aria-pressed', true); }
 if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-pressed', true); }
+/* ═══════════════ public seam: Bloom.plant(spec) ═══════════════
+   The single entry point an API response will use. Manual buttons keep working; planting a spec simply
+   replaces the current flower and replays the growth from the seed. Returns {spec, warnings}. */
+function plant(input, opts = {}) {
+  const r = resolveSpec(input);
+  state.spec = r.spec;
+  state.intensity = r.spec.flower.intensity;
+  document.getElementById('intensity').value = Math.round(state.intensity * 100);
+  [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', 'false'));
+  rebuild(opts.restart !== false);
+  state.lastPhase = '';
+  return r;
+}
+window.Bloom = { schema: SCHEMA, plant, resolveSpec, presetToSpec, species: Object.keys(SPECIES), profiles: Object.keys(prof), presets: Object.keys(EMOTIONS), get spec() { return state.spec; } };
+
+/* hand-written mixed-emotion fixtures, used by the dev panel (?dev=1) to exercise the spec path */
+const FIXTURES = [
+  { schema: SCHEMA, seed: 918273,
+    interpretation: { summary: 'Grief softened by gratitude, with a trace of relief.', emotions: [{ name: 'grief', weight: .5 }, { name: 'gratitude', weight: .3 }, { name: 'relief', weight: .2 }] },
+    flower: { species: 'anemone', intensity: .5,
+      anatomyOverrides: { layers: [{ n: 7, len: 70, wid: 34, open: 1.35, curl: .3, profile: 'oval', offset: 0 }, { n: 6, len: 52, wid: 30, open: 1.0, curl: .4, profile: 'oval', offset: .5 }], disc: { r: 15, density: 1.5, rays: 24 } },
+      palette: { petalStops: [{ at: 0, color: '#c9c2b4' }, { at: 1, color: '#7a90b8' }], rim: '#e8a56b', centre: '#2a1a14', stem: '#4a4838' } } },
+  { schema: SCHEMA, seed: 5521,
+    interpretation: { summary: 'Anxious joy: bright, a little too fast.', emotions: [{ name: 'joy', weight: .55 }, { name: 'anxiety', weight: .45 }] },
+    flower: { species: 'cherry', intensity: .85,
+      anatomyOverrides: { layers: [{ n: 6, len: 66, wid: 30, open: 1.2, curl: .2, profile: 'point', offset: 0, notch: .1 }] },
+      palette: { primary: '#f2c14e', secondary: '#7fb2c8', surreal: '#ff6f91', stem: '#3f6b4a', centre: '#3a2a4a' } } },
+  { schema: SCHEMA, seed: 77,
+    interpretation: { summary: 'Quiet awe at dusk.', emotions: [{ name: 'awe', weight: .6 }, { name: 'serenity', weight: .4 }] },
+    flower: { species: 'lotus', intensity: .7, palette: { primary: '#e8a07a', secondary: '#6f86b8', surreal: '#9fe0d0', stem: '#3a5a4a', centre: '#f0d890' } } },
+  { schema: SCHEMA, seed: 'oops', note: 'deliberately broken: shows the validator clamping and falling back',
+    flower: { species: 'orchid', intensity: 7, palette: { primary: 'red', secondary: '#12345', stem: '#3a5a4a' },
+      anatomyOverrides: { layers: [{ n: 999, len: 5000, wid: -3, open: 9, profile: 'zigzag' }] } } }
+];
+if (q.get('spec')) { const r = resolveSpec(q.get('spec')); state.spec = r.spec; state.intensity = r.spec.flower.intensity; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', 'false')); if (r.warnings.length) console.warn('[bloom spec]', r.warnings); }
 resize();
+if (q.get('dev') === '1') {
+  const dev = document.getElementById('dev'), ta = document.getElementById('dev-json'), log = document.getElementById('dev-log'); let fi = 0;
+  dev.hidden = false;
+  const show = () => { ta.value = JSON.stringify(FIXTURES[fi], null, 1); };
+  const go = () => { const r = plant(ta.value); log.textContent = r.warnings.length ? r.warnings.join('\n') : 'ok - ' + r.spec.flower.species; };
+  document.getElementById('dev-plant').onclick = go;
+  document.getElementById('dev-next').onclick = () => { fi = (fi + 1) % FIXTURES.length; show(); go(); };
+  show();
+}
 if (q.get('t')) state.t = +q.get('t');
 requestAnimationFrame(draw);
 })();

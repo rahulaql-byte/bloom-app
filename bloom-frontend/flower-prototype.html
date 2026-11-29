@@ -26,6 +26,10 @@
   html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'EB Garamond', Georgia, serif; color: var(--ink); }
   body { background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-warm) 100%); }
   #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* ground mist is a CSS layer, not canvas alpha: 8-bit premultiplied canvas alpha bands visibly at very low opacity, and CSS gradients are dithered */
+  #fog { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; pointer-events: none; z-index: 1; opacity: .5; transition: opacity 1.2s var(--ease), height 1.2s var(--ease);
+         background: linear-gradient(to bottom, rgba(239,225,209,0) 0%, rgba(239,225,209,.01) 12%, rgba(239,225,209,.04) 24%, rgba(239,225,209,.1) 36%, rgba(239,225,209,.2) 50%, rgba(239,225,209,.34) 64%, rgba(239,225,209,.52) 80%, rgba(240,226,210,.74) 100%); }
+  #fog.deep { opacity: 1; height: 52vh; }
   #grain { position: fixed; inset: 0; pointer-events: none; opacity: .16; mix-blend-mode: multiply; z-index: 2; }
 
   #panel {
@@ -50,6 +54,21 @@
   label.sl input { flex: 1; accent-color: var(--ink); }
   #emotions button { text-transform: capitalize; }
   #hint { position: fixed; top: var(--sp-3); left: 50%; transform: translateX(-50%); z-index: 5; font-size: var(--t-xs); letter-spacing: .14em; color: var(--mist); font-style: italic; text-align: center; padding: 0 var(--sp-3); }
+  /* poem: set in the open air around the flower, revealed line by line as it grows */
+  @media (max-width: 900px) { #hint { display: none; } }
+  #poem { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+  .pl { position: absolute; margin: 0; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem); line-height: 1.65; letter-spacing: .02em; color: var(--ink);
+        text-shadow: 0 0 22px rgba(240,226,210,.95), 0 0 7px rgba(240,226,210,.85);
+        opacity: 0; filter: blur(9px); transform: translate(var(--tx, 0), calc(-50% + 9px));
+        transition: opacity 2.6s var(--ease), filter 2.6s var(--ease), transform 3.4s var(--ease); }
+  #poem.instant .pl { transition: none; }
+  .pl.on { opacity: .93; filter: blur(0); transform: translate(var(--tx, 0), -50%); }
+  .pl.r { text-align: right; --tx: -100%; }
+  .pl.l { text-align: left; }
+  .pl.c { text-align: center; --tx: -50%; }
+  .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 50%; width: 26px; height: 1px; background: rgba(107,93,82,.4); }
+  .pl.r::after { right: -38px; } .pl.l::before { left: -38px; }
+  @media (prefers-reduced-motion: reduce) { .pl { filter: none; transition: opacity .6s; transform: translate(var(--tx, 0), -50%); } }
   #ctl-body { display: flex; flex-direction: column; gap: var(--sp-2); }
   #ctl-toggle { display: none; align-self: flex-start; }
   @media (max-width: 600px) {
@@ -67,8 +86,11 @@
 </head>
 <body>
 <canvas id="stage" aria-label="An animated flower made of fine pixels" role="img"></canvas>
+<div id="fog" aria-hidden="true"></div>
 <canvas id="grain" aria-hidden="true"></canvas>
 <div id="hint">press space to grow again</div>
+
+<div id="poem" role="group" aria-label="Poem"></div>
 
 <div id="panel">
   <div id="title">a flower made of pixels</div>
@@ -82,6 +104,7 @@
     <button id="regrow">Grow again</button>
     <button id="mode-garden" aria-pressed="false">Garden</button>
     <button id="mode-glyph" aria-pressed="false">Glyphs</button>
+    <button id="mode-poem" aria-pressed="true">Poem</button>
     <button id="snd" aria-pressed="false">Sound off</button>
   </div>
   </div>
@@ -483,7 +506,7 @@ function bloomG(bp) { return smooth(bp / (PH.bloom[1] - PH.bloom[0])); }
 const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', { alpha: true });
 const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
+const state = { showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
 const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000);
 const colCache = new Map();
 function colStr(r, g, b, a) { const k = ((r >> 2) << 16 | (g >> 2) << 8 | (b >> 2)) * 16 + Math.round(a * 15); let v = colCache.get(k); if (!v) { v = `rgba(${(r >> 2) << 2},${(g >> 2) << 2},${(b >> 2) << 2},${(Math.round(a * 15) / 15).toFixed(2)})`; colCache.set(k, v); } return v; }
@@ -505,6 +528,63 @@ function paintGrain() {
   const im = gctx.createImageData(w, h), rnd = mulberry(7);
   for (let i = 0; i < im.data.length; i += 4) { const v = 200 + rnd() * 55 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 * (rnd() * .5); }
   gctx.putImageData(im, 0, 0);
+}
+/* ═══════════════ poem layout ═══════════════
+   Lines are real DOM text (selectable, screen-reader friendly, set with textContent so AI-written text can never inject markup),
+   placed around the flower head and stem from the flower's own geometry, and revealed one by one as it grows. */
+// prototype copy for the manual presets only; a spec's own poem.lines always wins, and AI poems will replace these
+const SAMPLE_POEMS = {
+  joy: ['morning on the sill', 'a small sun spilling over', 'my open hands'],
+  love: ['your name, a soft thread', 'drawn through the whole quiet house', 'the lamp stays on'],
+  sadness: ['rain keeps the window', 'company I could not be', 'blue hour, still falling'],
+  anger: ['ember in the throat', 'the poppy opens its fist', 'and lets the sparks go'],
+  serenity: ['petals on the pond', 'the water forgets to hurry', 'so do I'],
+  awe: ['the lake holds the whole sky', 'I am a breath inside it', 'lit from below'],
+  grief: ['your coat on the hook', 'the anemone turns away', 'from the evening light'],
+  fear: ['jasmine after dark', 'every small sound leans closer', 'still, it blooms']
+};
+const POEM_AT = [10, 13.5, 17, 20.5, 23.5, 26];       // seconds into the growth when each line surfaces
+const poemEl = document.getElementById('poem');
+let poemLive = [];
+function poemLines() {
+  const sp = state.spec, l = sp ? (sp.poem && Array.isArray(sp.poem.lines) ? sp.poem.lines : []) : (SAMPLE_POEMS[state.emotion] || []);
+  return l.map(x => String(x).trim()).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
+}
+function layoutPoem() {
+  poemEl.textContent = ''; poemLive = [];
+  const f = state.flowers[0];
+  if (state.garden || !state.showPoem || !f) return;
+  const lines = poemLines(); if (!lines.length) return;
+  const { W, H } = state, narrow = W < 900;
+  const hx = f.x + f.tipX, hy = f.baseY + f.tipY;
+  const R = (Math.max(...f.spec.flower.anatomy.layers.map(L => L.len * Math.sin(Math.min(L.open, 1.4)))) + 6) * f.k;
+  const stemAt = u => { const [px, py] = f.bz(u); return [f.x + px, f.baseY + py]; };
+  const m = 24, gap = 44;
+  // anchors around the flower: upper-left of the head, right of the head, left of the stem, right of the stem, then above
+  const anchors = [
+    () => ({ cls: 'r', x: hx - R - gap, y: hy - R * .5, room: hx - R - gap - m }),
+    () => ({ cls: 'l', x: hx + R + gap, y: hy + R * .05, room: W - (hx + R + gap) - m }),
+    () => { const [sx, sy] = stemAt(.56); return { cls: 'r', x: sx - gap - 20, y: sy, room: sx - gap - 20 - m }; },
+    () => { const [sx, sy] = stemAt(.27); return { cls: 'l', x: sx + gap + 20, y: sy, room: W - (sx + gap + 20) - m }; },
+    () => ({ cls: 'c', x: hx, y: hy - R - 70, room: W - 2 * m }),
+    () => ({ cls: 'c', x: hx, y: hy - R - 118, room: W - 2 * m })
+  ];
+  const placed = lines.map((text, i) => {
+    let a = narrow ? null : anchors[i]();
+    if (a && (a.room < 150 || a.y < 40 || a.y > H - 40)) a = null;                 // no room around the flower: fall back to the top
+    if (!a) a = { cls: 'c', x: W / 2, y: 40 + i * (W < 600 ? 54 : 70), room: Math.min(W - 2 * m, 420) };
+    return { text, a };
+  });
+  placed.forEach(({ text, a }, i) => {
+    const p = document.createElement('p');
+    p.className = 'pl ' + a.cls; p.textContent = text;
+    p.style.left = a.x + 'px'; p.style.top = a.y + 'px'; p.style.maxWidth = Math.min(a.room, 340) + 'px';
+    p.dataset.at = reduced ? 0 : POEM_AT[i];
+    poemEl.appendChild(p); poemLive.push(p);
+  });
+}
+function updatePoem(t) {
+  for (const p of poemLive) { const on = t >= +p.dataset.at; if (on !== p.classList.contains('on')) p.classList.toggle('on', on); }
 }
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
@@ -528,15 +608,18 @@ function rebuild(restart = true) {
       state.flowers[i].age0 = age;
     }
   }
-  if (restart) state.t = 0;
+  if (restart) { state.t = 0; poemEl.classList.remove('instant'); }
   state.gardenStart = 0;
   if (reduced) state.t = 22;
+  layoutPoem();
+  document.getElementById('fog').classList.toggle('deep', state.garden);
 }
 
 function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min(.05, (now - (draw.last || now)) / 1000); draw.last = now;
   state.t += dt * state.speed;
+  updatePoem(state.t);
   const { W, H, DPR } = state;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -545,8 +628,6 @@ function draw(now) {
   const fogTop = H * (garden ? .58 : .7), fogSpan = H - fogTop;
   const fogK = garden ? .82 : .65;
   const fogA = y => 1 - fogK * smooth((y - fogTop) / fogSpan);
-  const fogGrad = ctx.createLinearGradient(0, fogTop, 0, H);
-  fogGrad.addColorStop(0, 'rgba(238,224,208,0)'); fogGrad.addColorStop(.55, 'rgba(238,224,208,.1)'); fogGrad.addColorStop(1, 'rgba(240,226,210,.4)');
   const CELL = 3;                                   // the pixel grid: 2px pixel + 1px gap
   const snap = v => Math.round(v / CELL) * CELL;
 
@@ -596,8 +677,6 @@ function draw(now) {
         for (let k = 0; k < m.len; k++) ctx.fillRect(snap(x) + k * CELL, snap(y), 2, 2);
       }
     }
-    // each garden flower is veiled by one more layer of mist than the one in front
-    if (garden) { ctx.fillStyle = fogGrad; ctx.fillRect(0, fogTop, W, fogSpan); }
   }
   // slow drifting mist banks along the ground
   if (!state.glyph) {
@@ -606,7 +685,7 @@ function draw(now) {
       const cx = ((b * .21 + state.t * (.004 + b * .0013)) % 1.3 - .15) * W, cy = H - 20 - (b % 3) * H * .045, rx = W * (.28 + (b % 2) * .12), ry = H * .07;
       ctx.setTransform(DPR * rx / ry, 0, 0, DPR, cx * DPR, cy * DPR);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
-      g.addColorStop(0, `rgba(242,230,216,${garden ? .5 : .38})`); g.addColorStop(1, 'rgba(242,230,216,0)');
+      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(242,230,216,${((garden ? .5 : .38) * Math.pow(1 - u, 2)).toFixed(4)})`); }
       ctx.fillStyle = g; ctx.fillRect(-ry, -ry, ry * 2, ry * 2);
     }
     ctx.restore();
@@ -646,6 +725,7 @@ document.getElementById('regrow').onclick = () => { rebuild(true); };
 document.getElementById('ctl-toggle').onclick = e => { const o = document.getElementById('panel').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
 const gBtn = document.getElementById('mode-garden'), glBtn = document.getElementById('mode-glyph'), sBtn = document.getElementById('snd');
 gBtn.onclick = () => { state.garden = !state.garden; gBtn.setAttribute('aria-pressed', state.garden); rebuild(true); state.lastPhase = ''; };
+document.getElementById('mode-poem').onclick = e => { state.showPoem = !state.showPoem; e.currentTarget.setAttribute('aria-pressed', state.showPoem); layoutPoem(); };
 glBtn.onclick = () => { state.glyph = !state.glyph; glBtn.setAttribute('aria-pressed', state.glyph); };
 sBtn.onclick = () => {
   state.sound = !state.sound; sBtn.setAttribute('aria-pressed', state.sound); sBtn.textContent = state.sound ? 'Sound on' : 'Sound off';
@@ -678,16 +758,19 @@ window.Bloom = { schema: SCHEMA, plant, resolveSpec, presetToSpec, species: Obje
 /* hand-written mixed-emotion fixtures, used by the dev panel (?dev=1) to exercise the spec path */
 const FIXTURES = [
   { schema: SCHEMA, seed: 918273,
+    poem: { lines: ['the persimmon tree, bare', 'one orange lantern left on it', 'enough, for tonight'] },
     interpretation: { summary: 'Grief softened by gratitude, with a trace of relief.', emotions: [{ name: 'grief', weight: .5 }, { name: 'gratitude', weight: .3 }, { name: 'relief', weight: .2 }] },
     flower: { species: 'anemone', intensity: .5,
       anatomyOverrides: { layers: [{ n: 7, len: 70, wid: 34, open: 1.35, curl: .3, profile: 'oval', offset: 0 }, { n: 6, len: 52, wid: 30, open: 1.0, curl: .4, profile: 'oval', offset: .5 }], disc: { r: 15, density: 1.5, rays: 24 } },
       palette: { petalStops: [{ at: 0, color: '#c9c2b4' }, { at: 1, color: '#7a90b8' }], rim: '#e8a56b', centre: '#2a1a14', stem: '#4a4838' } } },
   { schema: SCHEMA, seed: 5521,
+    poem: { lines: ['sparrows at the feeder', 'my pulse keeps their quick time', 'good news, and I flinch'] },
     interpretation: { summary: 'Anxious joy: bright, a little too fast.', emotions: [{ name: 'joy', weight: .55 }, { name: 'anxiety', weight: .45 }] },
     flower: { species: 'cherry', intensity: .85,
       anatomyOverrides: { layers: [{ n: 6, len: 66, wid: 30, open: 1.2, curl: .2, profile: 'point', offset: 0, notch: .1 }] },
       palette: { primary: '#f2c14e', secondary: '#7fb2c8', surreal: '#ff6f91', stem: '#3f6b4a', centre: '#3a2a4a' } } },
   { schema: SCHEMA, seed: 77,
+    poem: { lines: ['dusk takes the mountain', 'a lotus keeps the last light', 'I forget my name'] },
     interpretation: { summary: 'Quiet awe at dusk.', emotions: [{ name: 'awe', weight: .6 }, { name: 'serenity', weight: .4 }] },
     flower: { species: 'lotus', intensity: .7, palette: { primary: '#e8a07a', secondary: '#6f86b8', surreal: '#9fe0d0', stem: '#3a5a4a', centre: '#f0d890' } } },
   { schema: SCHEMA, seed: 'oops', note: 'deliberately broken: shows the validator clamping and falling back',
@@ -705,7 +788,7 @@ if (q.get('dev') === '1') {
   document.getElementById('dev-next').onclick = () => { fi = (fi + 1) % FIXTURES.length; show(); go(); };
   show();
 }
-if (q.get('t')) state.t = +q.get('t');
+if (q.get('t')) { state.t = +q.get('t'); poemEl.classList.add('instant'); updatePoem(state.t); }
 requestAnimationFrame(draw);
 })();
 </script>

@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { loadPage } from './load-page.mjs';
 import crypto from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -15,35 +15,7 @@ const args = process.argv.slice(2);
 const fileArg = args.includes('--file') ? args[args.indexOf('--file') + 1] : join(here, '..', 'flower-prototype.html');
 const goldenPath = join(here, 'golden.json');
 
-const html = readFileSync(fileArg, 'utf8');
-const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)];
-let code = scripts[scripts.length - 1][1];
-const tail = /requestAnimationFrame\(draw\);\s*\}\)\(\);\s*$/;
-if (!tail.test(code)) throw new Error('could not find the end of the page script');
-code = code.replace(tail, `globalThis.__T = { Flower, EMOTIONS, SPECIES, PH,
-  presetToSpec: typeof presetToSpec !== 'undefined' ? presetToSpec : null,
-  resolveSpec: typeof resolveSpec !== 'undefined' ? resolveSpec : null };
-})();`);
-
-// a permissive fake DOM: every property is another callable proxy
-function fake() {
-  const f = function () { return fake(); };
-  return new Proxy(f, {
-    get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'length' ? 0 : k in t ? t[k] : (t[k] = fake())),
-    set: (t, k, v) => { t[k] = v; return true; },
-    apply: () => fake(),
-    construct: () => fake()
-  });
-}
-const sandbox = {
-  document: fake(), location: { search: '' }, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1,
-  matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, addEventListener() {}, setTimeout, clearTimeout,
-  URLSearchParams, console, Math, Float32Array, Float64Array, Uint32Array, Uint8ClampedArray, Map, Array, Object, JSON
-};
-sandbox.window = sandbox; sandbox.globalThis = sandbox;
-vm.createContext(sandbox);
-vm.runInContext(code, sandbox, { filename: 'flower-prototype.html' });
-const T = sandbox.__T;
+const T = loadPage(fileArg);
 
 const hash = (out) => {
   const n = out.n, h = crypto.createHash('sha1');
@@ -100,6 +72,7 @@ if (!args.includes('--write') && T.resolveSpec) {
   const hostile = [null, undefined, 42, 'not json', '{"flower":null}', [], {},
     { seed: 'oops', flower: { species: 'orchid', intensity: 7, palette: { primary: 'red', secondary: '#12345', stem: 5 },
       anatomyOverrides: { layers: [{ n: 999, len: 5000, wid: -3, open: 9, profile: 'zigzag' }, null, 7], disc: { r: 1e9 }, tilt: 'x' } } },
+    { flower: { species: 'poppy', traits: { openness: 'x', fragility: 9, tension: -3 } } },
     { flower: { species: 'lotus', anatomyOverrides: { layers: Array.from({ length: 50 }, () => ({ n: 40, len: 200, wid: 140 })) } } }];
   let bad2 = 0;
   hostile.forEach((h, i) => {

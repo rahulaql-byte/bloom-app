@@ -245,7 +245,15 @@ function resolveSpec(input) {
   const intensity = num(fl.intensity, 0, 1, .6, warn, 'intensity');
   const seed = isFinite(src.seed) && src.seed !== null ? Math.max(1, Math.floor(Math.abs(src.seed))) : 4242;
 
-  // particle budget: a hostile or over-generous spec must not be able to freeze the page
+  // optional high-level traits (0..1) from the interpreter. They bend the anatomy in a bounded way; absent traits change nothing.
+  //   openness: how far the petals fling open   fragility: thinner petals   tension: stiffer, less curl
+  if (fl.traits && typeof fl.traits === 'object') {
+    const tr = { openness: num(fl.traits.openness, 0, 1, .6, warn, 'traits.openness'),
+                 fragility: num(fl.traits.fragility, 0, 1, .375, warn, 'traits.fragility'),
+                 tension: num(fl.traits.tension, 0, 1, .5, warn, 'traits.tension') };
+    layers = layers.map(L => ({ ...L, open: Math.min(1.6, L.open * (0.7 + 0.5 * tr.openness)), wid: L.wid * (1.12 - 0.32 * tr.fragility),
+                                curl: Math.min(1, L.curl * (0.7 + 0.6 * (1 - tr.tension))) }));
+  }  // particle budget: a hostile or over-generous spec must not be able to freeze the page
   const area = layers.reduce((a, L) => a + L.n * L.len * L.wid, 0), AREA_CAP = 120000;
   let densityScale;
   if (area > AREA_CAP) { densityScale = Math.max(.02, AREA_CAP / area); warn('petal area is very large; particle density reduced to ' + Math.round(densityScale * 100) + '%'); }

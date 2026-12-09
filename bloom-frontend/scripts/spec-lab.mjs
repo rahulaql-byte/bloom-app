@@ -31,7 +31,9 @@ const NO_POEM = flag('--no-poem');
 const SHOTS = flag('--shots');
 
 const T = loadPage(pagePath);                       // the renderer's real resolveSpec + species table
-const SPECIES = Object.keys(T.SPECIES);
+// hydrangea is held back from the model until the renderer draws real floret clusters (today it is a small fluffy 5-petal flower).
+const HOLD_BACK = flag('--with-hydrangea') ? [] : ['hydrangea'];
+const SPECIES = Object.keys(T.SPECIES).filter(s => !HOLD_BACK.includes(s));
 
 /* ───────────────────────── inputs ───────────────────────── */
 const CASES = [
@@ -57,14 +59,14 @@ function haikuPrompt(text) {
 }
 
 const SPECIES_NOTES = {
-  sunflower: 'wide open, many narrow rays, a dark seeded centre. Radiant, outward, resilient, sometimes brash.',
-  peony: 'lush, heavily layered, rounded petals. Intimate, abundant, full-hearted, a little overwhelming.',
+  sunflower: 'wide open, many narrow rays, a dark seeded centre. Radiant, outward, hopeful, resilient, turning toward light, sometimes brash.',
+  peony: 'lush, heavily layered, rounded petals. Love, abundance, devotion, a feeling so full it is almost too much, many layers held close.',
   hydrangea: 'soft clustered mass, no single centre. Gathered, muted, communal, wistful.',
-  poppy: 'four broad papery petals around a dark eye. Bold, brief, raw, defiant.',
-  cherry: 'five notched petals, pale and delicate. Fleeting, tender, bittersweet, ceremonial.',
-  lotus: 'layered pointed petals that rise and cup. Calm, emerging, held, spiritual.',
-  anemone: 'open cup of broad petals around a dark centre. Exposed, quiet, vulnerable, solitary.',
-  jasmine: 'small narrow-petalled star. Quiet, nocturnal, wary, intimate.'
+  poppy: 'four broad papery petals around a dark eye. Anger, defiance, rawness, a feeling that is loud and will not last, something burning.',
+  cherry: 'five notched petals, delicate. Fleeting, tender, bittersweet, nostalgic, beauty that is already leaving.',
+  lotus: 'layered pointed petals that rise and cup. Calm after struggle, emerging, being held, awe, stillness with depth.',
+  anemone: 'open cup of broad petals around a dark centre. Grief, exposure, vulnerability, loneliness, something dark and unspoken at the centre.',
+  jasmine: 'small narrow-petalled star. ONLY for fear, anxiety, dread or vigilance, a feeling on alert. Not for mere quietness, tiredness or flatness.'
 };
 
 const SYSTEM_PROMPT = `You are the botanical interpreter for Bloom, a quiet digital garden where one person's feeling grows into one flower.
@@ -72,12 +74,14 @@ You do not write poems. You read what the person wrote and the poem already made
 
 How to think:
 - Feelings are rarely single. Name 2 to 4 emotions, precisely (for example "relief", "guilt", "tenderness", "dread"), with weights that sum to 1. Do not fall back on only joy, sadness, anger or fear.
-- Never map one emotion to one colour. Take colour from the imagery, season, time of day, light and temperature that the words and poem suggest, then add one deliberate contrast that tells the truth about the tension (a warm ember in a cool flower, a pale rim on a dark one).
-- Choose the species by how the feeling HOLDS ITSELF (open or guarded, layered or single, bold or fragile), not by a dictionary of emotions.
-- The flower is drawn on a pale dawn-sky background (about #E0D4CC). Avoid petal colours that are nearly white or nearly the same as that background.
+- Choose the species by how the feeling HOLDS ITSELF, using the guide below. Every species is equally available. Over many different people the choices must be spread across ALL the species; never choose the same one for most people. Quiet, tired or flat feelings are not automatically the gentlest flower: ask what is actually held underneath.
+- Never map one emotion to one colour. Colour comes from the concrete imagery and light in what the PERSON wrote. The poem was written by a different writer who tends to reach for snow and winter; treat its season as decoration. Take the season from the person's own words (spring, grandmother's kitchen, night) and only if they gave none, choose by the feeling's temperature: closeness, love and being held run warm; isolation, numbness and dread run cool; anger runs hot; grief runs deep and dark. Winter is not the default.
+- Give the colours jobs. primary = the colour of the DOMINANT emotion. secondary = the second emotion, as the petal's inner colour, clearly different from primary in hue or depth so the petal visibly shades from inside to out. surreal = the third or hidden emotion, made visible as a faint impossible rim. stem = a dusty, quiet green or grey-green with a mood tint (never bright). centre = the heart of the feeling.
+- Write every colour as "#rrggbb". Do not reach for stock web or Material colours (#3e8e41, #455a64, #87a2b5, #663300, #ffab77). Start from the earthy, specific anchors below and shift them toward the real imagery (change hue by 10 degrees or more, or lightness by 8 points or more) so no two people share a colour: wine #7b3f4d, burnt amber #c4742f, deep teal #2f5d62, dusk orchid #9a6aa8, dry gold #b8963e, rust #a24b3b, ink blue #3a4a7a, faded rose #d98c9a, plum smoke #5d4660, oxblood #5e2a2e, river grey-green #6f8a85, saffron #d9a02e, lichen #8fa07a, charcoal blue #3b4658, clay #b86a4b. Invent others too.
 - A very short or flat input is still a feeling. Read what is absent. Do not invent a story that is not there.
 
-Species you may choose from (pick exactly one id):
+Which species holds which feeling (choose by how it is held, not by the emotion's name):
+Species you may choose from (pick exactly one id). Match the way the feeling is held to the species:
 ${SPECIES.map(s => `- ${s}: ${SPECIES_NOTES[s] || ''}`).join('\n')}
 
 Palette roles (all "#rrggbb"):
@@ -110,7 +114,7 @@ Reply with ONE JSON object and nothing else: no prose, no code fence.
     "traits": {"openness": 0.0, "fragility": 0.0, "tension": 0.0},
     "palette": {"secondary": "#rrggbb", "primary": "#rrggbb", "surreal": "#rrggbb", "stem": "#rrggbb", "centre": "#rrggbb"}
   },
-  "rationale": "two sentences: why this species, why these colours, what the contrast is"
+  "rationale": "at most 40 words: why this species, why these colours, what the contrast is"
 }
 
 Example of the format only. Do not copy its values or its species.
@@ -178,7 +182,11 @@ function extractJson(raw) {
       return JSON.parse(body);
     }
   }
-  throw new Error('unterminated JSON object');
+  // truncated reply: close any open string / brackets and see whether it still parses
+  let t = s.slice(start).replace(/,\s*$/, '');
+  const stack = []; inStr = false; esc = false;
+  for (const c of t) { if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; } if (c === '"') inStr = true; else if (c === '{') stack.push('}'); else if (c === '[') stack.push(']'); else if (c === '}' || c === ']') stack.pop(); }
+  try { return JSON.parse((inStr ? t + '"' : t).replace(/,\s*$/, '') + stack.reverse().join('')); } catch (e) { throw new Error('unterminated JSON object'); }
 }
 const hex2rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
@@ -186,6 +194,7 @@ const contrast = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la
 function hueOf([r, g, b]) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = Math.round(h * 60); return (h + 360) % 360; }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BG = hex2rgb('#E0D4CC');
+function hsl2rgb255({ h, s, l }) { h = (((h % 360) + 360) % 360) / 360; s = Math.min(1, Math.max(0, s / 100)); l = Math.min(1, Math.max(0, l / 100)); const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, f = t => { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }; return s === 0 ? [l * 255, l * 255, l * 255] : [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255]; }
 
 function judge(spec, warnings) {
   const flags = [];
@@ -196,7 +205,8 @@ function judge(spec, warnings) {
   if (!Array.isArray(em) || em.length < 2) flags.push('fewer than two emotions: no mixed feeling');
   else { const sum = em.reduce((a, e) => a + (+e.weight || 0), 0); if (Math.abs(sum - 1) > .15) flags.push(`emotion weights sum to ${sum.toFixed(2)}, not 1`); }
   const ent = Array.isArray(em) && em.length ? -em.reduce((a, e) => { const w = (+e.weight || 0); return a + (w > 0 ? w * Math.log2(w) : 0); }, 0) : 0;
-  if (warnings.length) flags.push(`${warnings.length} validator warning(s)`);
+  const real = warnings.filter(w => !/deepened to|calmed to/.test(w));
+  if (real.length) flags.push(`${real.length} validator warning(s)`);
   return { flags, contrast: +Math.min(cp, cs).toFixed(2), hue: hueOf(hex2rgb(pal.primary)), entropy: +ent.toFixed(2) };
 }
 
@@ -214,14 +224,14 @@ if (!DRY && !token) {
 }
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const outDir = resolve(opt('--out', join(root, 'lab-out', (DRY ? 'dry-' : '') + stamp)));
-mkdirSync(join(outDir, 'specs'), { recursive: true });
+mkdirSync(join(outDir, 'specs'), { recursive: true }); mkdirSync(join(outDir, 'raw'), { recursive: true });
 
 const inputs = opt('--text', null) ? [opt('--text')] : CASES.slice(0, N);
 const rows = [];
 let cannedIdx = 0;
 async function callModel(prompt, system, label) {
   if (DRY) return label === 'repair' ? GOOD : CANNED[cannedIdx++ % CANNED.length];
-  return replicateRun(token, MODEL, { prompt, system_prompt: system, temperature: TEMP, top_p: 0.9, max_tokens: 900 });
+  return replicateRun(token, MODEL, { prompt, system_prompt: system, temperature: TEMP, top_p: 0.9, max_tokens: 1500 });
 }
 
 for (let i = 0; i < inputs.length; i++) {
@@ -244,11 +254,17 @@ for (let i = 0; i < inputs.length; i++) {
     const draft = { schema: 'bloom.flower/1', seed: 1 + Math.floor(Math.random() * 2e9),
       interpretation: parsed.interpretation, flower: parsed.flower, rationale: parsed.rationale,
       poem: row.poem.length ? { form: 'haiku', lines: row.poem } : undefined };
-    const { spec, warnings } = T.resolveSpec(draft);
+    const rawPal = (draft.flower && draft.flower.palette) || {};
+    const asRgb = v => (v && typeof v === 'object' && isFinite(v.h) && isFinite(v.s) && isFinite(v.l)) ? hsl2rgb255(v) : (/^#[0-9a-f]{6}$/i.test(v || '') ? hex2rgb(v) : null);
+    const rawC = ['primary', 'secondary'].map(k => { const c = asRgb(rawPal[k]); return c ? contrast(c, BG) : 9; });
+    const { spec, warnings } = T.resolveSpec(draft, { legibility: true });
     spec.rationale = draft.rationale; spec.interpretation = draft.interpretation;
-    row.draft = draft; row.spec = spec; row.warnings = warnings; row.verdict = judge(spec, warnings);
+    row.draft = draft; row.spec = spec; row.warnings = warnings; row.verdict = judge(spec, warnings); row.verdict.rawContrast = +Math.min(...rawC).toFixed(2);
+    if (row.verdict.rawContrast < 1.12) row.verdict.flags.unshift(`model gave petals the colour of the sky (raw contrast ${row.verdict.rawContrast}); the legibility guard deepened them`);
+    if (!row.verdict.flags.length) { /* ok */ }
+    writeFileSync(join(outDir, 'raw', `raw-${String(i + 1).padStart(2, '0')}.txt`), row.raw + (row.raw2 ? '\n\n--- RETRY ---\n' + row.raw2 : ''));
     writeFileSync(join(outDir, 'specs', `${String(i + 1).padStart(2, '0')}.json`), JSON.stringify(spec, null, 2));
-  } catch (e) { row.error = e.message; console.error('   failed: ' + e.message); }
+  } catch (e) { row.error = e.message; console.error('   failed: ' + e.message); try { writeFileSync(join(outDir, 'raw', `raw-${String(i + 1).padStart(2, '0')}-FAILED.txt`), String(row.raw) + (row.raw2 ? '\n\n--- RETRY ---\n' + row.raw2 : '')); } catch (_) {} }
   rows.push(row);
 }
 

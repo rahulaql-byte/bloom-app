@@ -193,7 +193,25 @@ function presetToSpec(emotion, intensity = .6, seed = 4242) {
   return { schema: SCHEMA, seed, interpretation: { emotions: [{ name: key, weight: 1 }] },
            flower: { species: E.species, intensity, palette: defaultPaletteFor(E.species) } };
 }
-function resolveSpec(input) {
+/* Palette legibility guard (opt-in, used for AI-written specs, never for the built-in presets).
+   Language models love "soft" and "muted", which in practice means petals the colour of the sky. Petals are nudged
+   deeper, keeping their hue, until they stand off the dawn background by a minimum contrast. */
+const SKY_RGB = [224, 212, 204];
+function relLum([r, g, b]) { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); }
+function contrastVsSky(rgb) { const a = relLum(rgb), b = relLum(SKY_RGB); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }
+const rgbToHex = ([r, g, b]) => '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+function deepenForSky(hexStr, target, warn, label) {
+  const rgb0 = hex(hexStr);
+  if (contrastVsSky(rgb0) >= target) return hexStr;
+  let [h, s, l] = rgb2hsl(rgb0);
+  if (s > .08) s = Math.max(s, .38);                    // a pastel gets some body; true greys stay grey
+  let rgb = hsl2rgb([h, s, l]);
+  while (contrastVsSky(rgb) < target && l > .26) { l -= .02; rgb = hsl2rgb([h, s, l]); }
+  const out = rgbToHex(rgb);
+  warn(`${label}: ${hexStr} was too close to the sky (contrast ${contrastVsSky(rgb0).toFixed(2)}), deepened to ${out}`);
+  return out;
+}
+function resolveSpec(input, opts = {}) {
   const warnings = [], warn = m => warnings.push(m);
   let src = input;
   if (typeof src === 'string') { try { src = JSON.parse(src); } catch (e) { warn('spec is not valid JSON; using a default flower'); src = {}; } }
@@ -239,9 +257,20 @@ function resolveSpec(input) {
   }
   const dp = defaultPaletteFor(species), palette = {};
   for (const key of ['primary', 'secondary', 'surreal', 'stem', 'centre']) {
-    if (typeof pIn[key] === 'string' && HEX.test(pIn[key])) palette[key] = pIn[key];
+    let pv = pIn[key];
+    // colours may arrive as '#rrggbb' or as {h:0-360, s:0-100, l:0-100} (models invent far more varied colours in HSL than in hex)
+    if (pv && typeof pv === 'object' && isFinite(pv.h) && isFinite(pv.s) && isFinite(pv.l)) pv = rgbToHex(hsl2rgb([(((+pv.h % 360) + 360) % 360) / 360, clamp(pv.s / 100), clamp(pv.l / 100)]));
+    if (typeof pv === 'string' && HEX.test(pv)) palette[key] = pv;
     else { if (pIn[key] !== undefined) warn(`palette.${key}: "${pIn[key]}" is not a #rrggbb colour, using ${dp[key]}`); palette[key] = dp[key]; }
   }
+  if (opts.legibility) { palette.primary = deepenForSky(palette.primary, 1.35, warn, 'palette.primary'); palette.secondary = deepenForSky(palette.secondary, 1.22, warn, 'palette.secondary');
+    // stems and leaves are the quiet part of the picture: keep them dusty, never a bright cartoon green
+    const [sh, ss, sl] = rgb2hsl(hex(palette.stem)), ss2 = Math.min(ss, .42), sl2 = Math.max(.22, Math.min(sl, .45));
+    // tint the stem a quarter of the way toward the petals' hue, so every flower's greens belong to its own palette
+    const ph = rgb2hsl(hex(palette.primary))[0]; let dh = ph - sh; if (dh > .5) dh -= 1; if (dh < -.5) dh += 1;
+    const sh2 = (sh + dh * .25 + 1) % 1;
+    const calmed = rgbToHex(hsl2rgb([sh2, ss2, sl2]));
+    if (calmed !== palette.stem) { warn('palette.stem: ' + palette.stem + ' calmed to ' + calmed); palette.stem = calmed; } }
   const intensity = num(fl.intensity, 0, 1, .6, warn, 'intensity');
   const seed = isFinite(src.seed) && src.seed !== null ? Math.max(1, Math.floor(Math.abs(src.seed))) : 4242;
 
@@ -752,7 +781,7 @@ if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-press
    The single entry point an API response will use. Manual buttons keep working; planting a spec simply
    replaces the current flower and replays the growth from the seed. Returns {spec, warnings}. */
 function plant(input, opts = {}) {
-  const r = resolveSpec(input);
+  const r = resolveSpec(input, { legibility: true });
   state.spec = r.spec;
   state.intensity = r.spec.flower.intensity;
   document.getElementById('intensity').value = Math.round(state.intensity * 100);
@@ -785,7 +814,7 @@ const FIXTURES = [
     flower: { species: 'orchid', intensity: 7, palette: { primary: 'red', secondary: '#12345', stem: '#3a5a4a' },
       anatomyOverrides: { layers: [{ n: 999, len: 5000, wid: -3, open: 9, profile: 'zigzag' }] } } }
 ];
-if (q.get('spec')) { const r = resolveSpec(q.get('spec')); state.spec = r.spec; state.intensity = r.spec.flower.intensity; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', 'false')); if (r.warnings.length) console.warn('[bloom spec]', r.warnings); }
+if (q.get('spec')) { const r = resolveSpec(q.get('spec'), { legibility: true }); state.spec = r.spec; state.intensity = r.spec.flower.intensity; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', 'false')); if (r.warnings.length) console.warn('[bloom spec]', r.warnings); }
 resize();
 if (q.get('dev') === '1') {
   const dev = document.getElementById('dev'), ta = document.getElementById('dev-json'), log = document.getElementById('dev-log'); let fi = 0;

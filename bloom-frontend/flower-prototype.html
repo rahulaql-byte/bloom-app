@@ -30,7 +30,7 @@
   #fog { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; pointer-events: none; z-index: 1; opacity: .5; transition: opacity 1.2s var(--ease), height 1.2s var(--ease);
          background: linear-gradient(to bottom, rgba(239,225,209,0) 0%, rgba(239,225,209,.01) 12%, rgba(239,225,209,.04) 24%, rgba(239,225,209,.1) 36%, rgba(239,225,209,.2) 50%, rgba(239,225,209,.34) 64%, rgba(239,225,209,.52) 80%, rgba(240,226,210,.74) 100%); }
   #fog.deep { opacity: 1; height: 52vh; }
-  #grain { position: fixed; inset: 0; pointer-events: none; opacity: .16; mix-blend-mode: multiply; z-index: 2; }
+  #grain { position: fixed; inset: 0; pointer-events: none; opacity: .09; mix-blend-mode: multiply; z-index: 2; }
 
   #panel {
     position: fixed; left: var(--sp-3); bottom: var(--sp-3); z-index: 5;
@@ -543,8 +543,9 @@ function bloomG(bp) { return smooth(bp / (PH.bloom[1] - PH.bloom[0])); }
 const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', { alpha: true });
 const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
-const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000);
+const state = { cell: 4, showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
+const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000), alphaOf = new Float32Array(80000);
+let cellOwner = new Int32Array(1);
 const colCache = new Map();
 function colStr(r, g, b, a) { const k = ((r >> 2) << 16 | (g >> 2) << 8 | (b >> 2)) * 16 + Math.round(a * 15); let v = colCache.get(k); if (!v) { v = `rgba(${(r >> 2) << 2},${(g >> 2) << 2},${(b >> 2) << 2},${(Math.round(a * 15) / 15).toFixed(2)})`; colCache.set(k, v); } return v; }
 const buf = { n: 0, d: new Float32Array(7 * 80000), z: new Float32Array(80000), o: new Uint32Array(80000) };
@@ -665,7 +666,7 @@ function draw(now) {
   const fogTop = H * (garden ? .58 : .7), fogSpan = H - fogTop;
   const fogK = garden ? .82 : .65;
   const fogA = y => 1 - fogK * smooth((y - fogTop) / fogSpan);
-  const CELL = 3;                                   // the pixel grid: 2px pixel + 1px gap
+  const CELL = state.cell, PXS = CELL - 1;          // the pixel grid: a (cell-1) px square with a 1px gap; ?px= changes it
   const snap = v => Math.round(v / CELL) * CELL;
 
   let total = 0;
@@ -694,14 +695,27 @@ function draw(now) {
       // batch by quantised colour to cut fillStyle churn
       let lastS = '';
       const far = garden ? lerp(.5, 1, clamp((f.scaleK - .5) / .55)) : 1;     // smaller garden flowers sit further back
+      // one pixel per grid cell, the front-most particle wins: crisp squares instead of overlapping, smudged blends
+      const gw = Math.ceil(W / CELL) + 4, gh = Math.ceil(H / CELL) + 4, d = buf.d;
+      if (cellOwner.length < gw * gh) cellOwner = new Int32Array(gw * gh);
+      cellOwner.fill(-1, 0, gw * gh);
       for (let j = 0; j < n; j++) {
-        const i = idx[j] * 7, d = buf.d;
+        const i = idx[j] * 7;
         const a = d[i + 5] * fogA(d[i + 1]) * far;
+        alphaOf[j] = a;
         if (a < .03) continue;
-        const cs = colStr(d[i + 2] | 0, d[i + 3] | 0, d[i + 4] | 0, a);
+        const gx = Math.round(d[i] / CELL) + 1, gy = Math.round(d[i + 1] / CELL) + 1;
+        if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) continue;
+        cellOwner[gy * gw + gx] = j;
+      }
+      for (let j = 0; j < n; j++) {
+        const i = idx[j] * 7;
+        if (alphaOf[j] < .03) continue;
+        const gx = Math.round(d[i] / CELL) + 1, gy = Math.round(d[i + 1] / CELL) + 1;
+        if (gx < 0 || gy < 0 || gx >= gw || gy >= gh || cellOwner[gy * gw + gx] !== j) continue;
+        const cs = colStr(d[i + 2] | 0, d[i + 3] | 0, d[i + 4] | 0, alphaOf[j]);
         if (cs !== lastS) { ctx.fillStyle = cs; lastS = cs; }
-        const s = d[i + 6] > 1.75 ? 2 : 1.6;
-        ctx.fillRect(snap(d[i]), snap(d[i + 1]), s, s);
+        ctx.fillRect((gx - 1) * CELL, (gy - 1) * CELL, PXS, PXS);
       }
       // rising motes
       const a0 = smooth((tt - 5) / 5);
@@ -711,7 +725,7 @@ function draw(now) {
         const a = Math.sin(life * Math.PI) * m.a * a0 * fogA(y) * far;
         if (a < .03) continue;
         ctx.fillStyle = colStr(m.c[0] | 0, m.c[1] | 0, m.c[2] | 0, a);
-        for (let k = 0; k < m.len; k++) ctx.fillRect(snap(x) + k * CELL, snap(y), 2, 2);
+        for (let k = 0; k < m.len; k++) ctx.fillRect(snap(x) + k * CELL, snap(y), PXS, PXS);
       }
     }
   }
@@ -776,6 +790,7 @@ const q = new URLSearchParams(location.search);
 if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emotion'); [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === state.emotion)); }
 if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
 if (q.get('garden') === '1') { state.garden = true; gBtn.setAttribute('aria-pressed', true); }
+if (q.get('px')) state.cell = Math.max(2, Math.min(8, Math.round(+q.get('px')) || 4));
 if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-pressed', true); }
 /* ═══════════════ public seam: Bloom.plant(spec) ═══════════════
    The single entry point an API response will use. Manual buttons keep working; planting a spec simply

@@ -340,6 +340,9 @@ const AGE = { ageing: .6, dissolve: .9 };
 const FALL_SECONDS = 5;                                   // one petal's drift to the ground, in real time whatever the lifetime
 const lifeStage = age => age >= 1 ? 'returned to the mist' : age >= AGE.dissolve ? 'dissolving' : age >= AGE.ageing ? 'ageing' : 'mature';
 
+/* ids for the pieces of a flower; petals and sepals take PART.petal + their index */
+const PART = { none: 0, seed: 1, stem: 2, disc: 3, leaf: 4, petal: 10 };
+
 /* ═══════════════ the Flower ═══════════════ */
 class Flower {
   constructor(opts) {
@@ -502,11 +505,14 @@ class Flower {
     const leafG = [smooth((t - PH.leaf[0]) / 3.6), smooth((t - PH.leaf[0] - 1.2) / 3.6), smooth((t - PH.leaf[0] - 2.4) / 3.6)];
     const bloomPhase = t - PH.bloom[0];
     const nOut = out.n;
+    // how far the innermost petals have opened, from upright (0) to flat (about 1.4)
+    const innerOpen = Math.min(...this.spec.flower.anatomy.layers.map(L => L.open)), heartPhi = lerp(.1, innerOpen, smooth(clamp((bloomG(bloomPhase) - .35) / .65)));
     let count = 0;
     const ps = this.ps;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       let x = 0, y = 0, vis = 1, depth = 0, light = 0;
+      let part = PART.seed, front = 0;                    // which piece of the flower this is, and how near the viewer that whole piece sits
       switch (p.r) {
         case 'seed': {
           const fade = 1 - smooth((t - 1.2) / 1.2);
@@ -514,6 +520,7 @@ class Flower {
           x = ox + Math.cos(p.a) * p.rr; y = oy - 2 + Math.sin(p.a) * p.rr * .5; vis = fade; break;
         }
         case 'stem': {
+          part = PART.stem; front = -300;
           if (p.u > stemG) continue;
           const born = (p.u / Math.max(stemG, .001));
           vis = clamp((stemG - p.u) * 14);
@@ -525,6 +532,7 @@ class Flower {
           break;
         }
         case 'leaf': {
+          part = PART.leaf + p.li; front = -200 + p.li;
           const g = leafG[p.li]; if (g <= p.u * .7) continue;
           const lf = this.leaves[p.li];
           const grow = clamp((g - p.u * .7) / .3);
@@ -548,7 +556,9 @@ class Flower {
           const dx = Math.cos(p.a) * R, dz = Math.sin(p.a) * R;
           const lift = p.stamen ? (bloomPhase > 0 ? smooth(bloomPhase / 6) : 0) * 6 : 0;
           x = cx + dx * g + swayAt(1); y = cy + (dz * sinT - (p.stamen ? lift : 0)) * g * .9 - 1;
-          depth = dz * cosT; break;
+          depth = dz * cosT;
+          // the heart lies on top of an open flower, but stays tucked inside a bud or a cupped one
+          part = PART.disc; front = heartPhi > .7 + p.b * .2 ? 500 : 0; break;
         }
         case 'sepal': case 'petal': {
           const pet = p.p;
@@ -587,6 +597,8 @@ class Flower {
           y = cy - Yh * cosT + Z * sinT;          // head seen from slightly above: near petals sit lower
           depth = Z;                              // nearer petals paint last
           light = (Z / (pet.len + 1)) * .06 + (p.u - .5) * .05;
+          part = PART.petal + pet.idx;                                             // one depth for the whole petal, so petals overlap instead of interleaving
+          front = (rz * Math.sin(phi) * cosT + Math.cos(phi) * sinT) * L * .5 - (isSep ? 15 : 0);
           if (wilt) y += wilt * p.u * p.u * L * .28;                               // tired petals hang from their tips
           if (age > pet.fallAt) {
             const f = (age - pet.fallAt) / fallSpan;
@@ -596,7 +608,7 @@ class Flower {
             const flat = 1 - .55 * move * Math.abs(Math.sin(f * 5)) ;               // turns edge-on as it flutters
             x = mx + (dx * ca - dy * sa) + move * (pet.driftX * f + (Math.sin(f * 7 + pet.flutter) - Math.sin(pet.flutter)) * 16) * this.scaleK;
             y = my + (dx * sa + dy * ca) * flat + move * Math.pow(f, 1.5) * Math.max(0, oy - 12 - my);
-            vis *= 1 - smooth((f - (move ? .6 : 0)) / (move ? .4 : 1)); depth += 200 * f;
+            vis *= 1 - smooth((f - (move ? .6 : 0)) / (move ? .4 : 1)); depth += 200 * f; front += 600 * Math.min(1, f * 4);
           }
           break;
         }
@@ -623,6 +635,7 @@ class Flower {
       const idx = count * 7;
       out.d[idx] = x; out.d[idx + 1] = y; out.d[idx + 2] = r; out.d[idx + 3] = g; out.d[idx + 4] = b;
       out.d[idx + 5] = clamp(vis) * (p.r === 'seed' ? 1 : .94); out.d[idx + 6] = p.s;
+      if (out.part) { out.part[count] = part; out.front[count] = front; }
       out.z[count] = depth + (p.r === 'disc' ? 2 : 0) + (p.r === 'leaf' ? -200 : p.r === 'stem' ? -300 : 0);
       out.o[count] = count; count++;
     }
@@ -653,11 +666,73 @@ function elapsedText() {
   const s = rawAge() * state.life;
   return s < 60 ? Math.floor(s) + 's' : s < 3600 ? Math.floor(s / 60) + 'min' : Math.floor(s / 3600) + 'h';
 }
-const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000), alphaOf = new Float32Array(80000);
-let cellOwner = new Int32Array(1);
+const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000);
+/* one entry per grid square: the piece that owns it, how near that piece is, and the running sum of its colour */
+let cells = null;
+function cellGrid(size) {
+  if (!cells || cells.part.length < size) cells = { part: new Uint16Array(size), front: new Float32Array(size), n: new Uint16Array(size), sum: new Float32Array(size * 4) };
+  cells.part.fill(0, 0, size); cells.n.fill(0, 0, size);
+  return cells;
+}
+/* ═══════════════ the clear picture ═══════════════
+   Each square belongs to exactly one piece of the flower (the nearest) and shows that piece's average colour, never one stray particle.
+   Then, only where two petals meet, the one behind falls into shadow and the one in front catches light. The palette itself is left alone. */
+const VIVID = 1.18, SHADOW = .82, SLIVER = .93, RIM = .2, BACK = .95;
+function paintCells(f, n, o) {
+  const { gw, gh, CELL, cellD, pxsD, fogA, far, whole, overlap } = o, d = buf.d, size = gw * gh, g = cellGrid(size);
+  const { part, front, n: num, sum } = g;
+  let x0 = gw, x1 = 0, y0 = gh, y1 = 0;
+  for (let j = 0; j < n; j++) {
+    const i = j * 7; if (d[i + 5] < .03) continue;
+    const gx = Math.round(d[i] / CELL) + 1, gy = Math.round(d[i + 1] / CELL) + 1;
+    if (gx < 1 || gy < 1 || gx >= gw - 1 || gy >= gh - 1) continue;
+    const c = gy * gw + gx, q = c * 4;
+    if (part[c] !== buf.part[j]) {
+      if (part[c] && front[c] >= buf.front[j]) continue;
+      part[c] = buf.part[j]; front[c] = buf.front[j]; num[c] = 0; sum[q] = sum[q + 1] = sum[q + 2] = sum[q + 3] = 0;
+      if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gy < y0) y0 = gy; if (gy > y1) y1 = gy;
+    }
+    num[c]++; sum[q] += d[i + 2]; sum[q + 1] += d[i + 3]; sum[q + 2] += d[i + 4]; sum[q + 3] += d[i + 5];
+  }
+  // close pinholes: a square with the same piece on both sides belongs to that piece too
+  if (whole) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const c = y * gw + x;
+    for (const s of [1, gw]) {
+      const a = c - s, b = c + s, p = part[a];
+      if (p < PART.leaf || p !== part[b] || p === part[c] || !num[a] || !num[b] || (part[c] && front[c] >= front[a])) continue;
+      part[c] = p; front[c] = front[a]; num[c] = num[a] + num[b];
+      for (let k = 0; k < 4; k++) sum[c * 4 + k] = sum[a * 4 + k] + sum[b * 4 + k];
+      break;
+    }
+  }
+  let lo = Infinity, hi = -Infinity;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = y * gw + x; if (part[c] >= PART.petal && front[c] < 300) { if (front[c] < lo) lo = front[c]; if (front[c] > hi) hi = front[c]; } }
+  let lastS = '';
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const c = y * gw + x, p = part[c]; if (!p) continue;
+    const q = c * 4, m = num[c], alpha = Math.min(1, sum[q + 3] / m / .94) * fogA((y - 1) * CELL) * far;      // .94: a fully grown piece is solid
+    if (alpha < .03) continue;
+    let r = sum[q] / m, gr = sum[q + 1] / m, b = sum[q + 2] / m;
+    const lum = r * .3 + gr * .59 + b * .11;
+    r = lum + (r - lum) * VIVID; gr = lum + (gr - lum) * VIVID; b = lum + (b - lum) * VIVID;
+    if (p >= PART.petal) {
+      let under = false, over = false;
+      for (const e of [c - 1, c + 1, c - gw, c + gw]) if (part[e] !== p && (part[e] >= PART.petal || part[e] === PART.disc)) { if (front[e] > front[c]) under = true; else over = true; }
+      const k = (under ? (over ? SLIVER : SHADOW) : 1) * (hi > lo && front[c] <= hi ? lerp(BACK, 1, (front[c] - lo) / (hi - lo)) : 1);
+      const s = lum * k, v = 1 + (1 - k) * .9;                       // shade deepens the petal's own colour rather than greying it
+      r = s + (r * k - s) * v; gr = s + (gr * k - s) * v; b = s + (b * k - s) * v;
+      if (over && !under) { r += (255 - r) * RIM; gr += (255 - gr) * RIM; b += (255 - b) * RIM; }
+    }
+    const cs = colStr(clamp(r, 0, 255) | 0, clamp(gr, 0, 255) | 0, clamp(b, 0, 255) | 0, alpha), X = (x - 1) * cellD, Y = (y - 1) * cellD;
+    if (overlap && alpha > .4) ctx.clearRect(X, Y, pxsD, pxsD);                // garden: the flower behind does not show through
+    if (cs !== lastS) { ctx.fillStyle = cs; lastS = cs; }
+    ctx.fillRect(X, Y, pxsD, pxsD);
+  }
+  return part;
+}
 const colCache = new Map();
 function colStr(r, g, b, a) { const k = ((r >> 2) << 16 | (g >> 2) << 8 | (b >> 2)) * 16 + Math.round(a * 15); let v = colCache.get(k); if (!v) { v = `rgba(${(r >> 2) << 2},${(g >> 2) << 2},${(b >> 2) << 2},${(Math.round(a * 15) / 15).toFixed(2)})`; colCache.set(k, v); } return v; }
-const buf = { n: 0, d: new Float32Array(7 * 80000), z: new Float32Array(80000), o: new Uint32Array(80000) };
+const buf = { n: 0, d: new Float32Array(7 * 80000), z: new Float32Array(80000), o: new Uint32Array(80000), part: new Uint16Array(80000), front: new Float32Array(80000) };
 const GLYPHS = ' .·:;+*xo#@';
 const isMobile = () => matchMedia('(max-width: 600px)').matches;
 
@@ -821,17 +896,17 @@ function draw(now) {
   const cellD = Math.max(2, Math.round(state.cell * DPR)), CELL = cellD / DPR;
 
   let total = 0;
-  const fl = state.flowers;
-  for (const f of fl) {
+  const fl = state.flowers, chosen = garden.chosen && garden.chosen.f;
+  for (const f of chosen && state.garden ? [...fl.filter(o => o !== chosen), chosen] : fl) {        // the chosen one comes to the front
     const it = f.item;                                        // set for garden flowers only
     const tt = it ? itemClock(it) : state.t, age = it ? itemAge(it) : single;
     buf.n = 0;
     f.life = it ? it.life : state.life;
     f.step(tt, 0, buf, DPR, age);
     const n = buf.n; total += n;
-    // depth sort (painter's algorithm) with an index sort on typed array
-    const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 131072) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 131072;
     if (state.glyph) {
+      // depth sort (painter's algorithm) with an index sort on typed array
+      const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 131072) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 131072;
       ctx.font = '9px "Courier New", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
       for (let j = 0; j < n; j++) {
         const i = idx[j] * 7, d = buf.d;
@@ -841,35 +916,13 @@ function draw(now) {
         ctx.fillText(ch, d[i], d[i + 1]);
       }
     } else {
-      // batch by quantised colour to cut fillStyle churn
-      let lastS = '';
       const far = it ? lerp(.6, 1, f.near) * (1 - .62 * it.dim) * it.shown : 1;     // further back is fainter; the others step back when one is chosen
-      // one pixel per grid cell, the front-most particle wins: crisp squares instead of overlapping, smudged blends
-      const gw = Math.ceil(W / CELL) + 4, gh = Math.ceil(H / CELL) + 4, d = buf.d;
-      if (cellOwner.length < gw * gh) cellOwner = new Int32Array(gw * gh);
-      cellOwner.fill(-1, 0, gw * gh);
-      for (let j = 0; j < n; j++) {
-        const i = idx[j] * 7;
-        const a = d[i + 5] * fogA(d[i + 1]) * far;
-        alphaOf[j] = a;
-        if (a < .03) continue;
-        const gx = Math.round(d[i] / CELL) + 1, gy = Math.round(d[i + 1] / CELL) + 1;
-        if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) continue;
-        cellOwner[gy * gw + gx] = j;
-      }
+      const gw = Math.ceil(W / CELL) + 4, gh = Math.ceil(H / CELL) + 4;
       // Draw on integer device pixels so fractional DPR (e.g. Windows 125%/150%) never blurs square edges.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
       const gapD = Math.max(1, Math.round(DPR)), pxsD = Math.max(1, cellD - gapD);
-      for (let j = 0; j < n; j++) {
-        const i = idx[j] * 7;
-        if (alphaOf[j] < .03) continue;
-        const gx = Math.round(d[i] / CELL) + 1, gy = Math.round(d[i + 1] / CELL) + 1;
-        if (gx < 0 || gy < 0 || gx >= gw || gy >= gh || cellOwner[gy * gw + gx] !== j) continue;
-        const cs = colStr(d[i + 2] | 0, d[i + 3] | 0, d[i + 4] | 0, alphaOf[j]);
-        if (cs !== lastS) { ctx.fillStyle = cs; lastS = cs; }
-        ctx.fillRect((gx - 1) * cellD, (gy - 1) * cellD, pxsD, pxsD);
-      }
+      const taken = paintCells(f, n, { gw, gh, CELL, cellD, pxsD, fogA, far, whole: age < AGE.dissolve, overlap: !!it });
       // rising motes
       const a0 = smooth((tt - 5) / 5) * (1 - smooth((age - AGE.dissolve) / (1 - AGE.dissolve)));
       if (a0 > 0) for (const m of f.dust) {
@@ -879,7 +932,11 @@ function draw(now) {
         if (a < .03) continue;
         ctx.fillStyle = colStr(m.c[0] | 0, m.c[1] | 0, m.c[2] | 0, a);
         const mx = Math.round(x / CELL), my = Math.round(y / CELL);
-        for (let k = 0; k < m.len; k++) ctx.fillRect((mx + k) * cellD, my * cellD, pxsD, pxsD);
+        for (let k = 0; k < m.len; k++) {
+          const gx = mx + k + 1, gy = my + 1;
+          if (gx >= 0 && gy >= 0 && gx < gw && gy < gh && taken[gy * gw + gx]) continue;       // dust drifts behind the flower, not across it
+          ctx.fillRect((mx + k) * cellD, my * cellD, pxsD, pxsD);
+        }
       }
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }

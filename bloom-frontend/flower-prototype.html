@@ -11,8 +11,8 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --ink: #6b5d52;
-    --mist: #9a8a7e;
+    --ink: #55483f; --ink-rgb: 85,72,63; --haze: 240,226,210; --note: #7a4a3a; --glass: .22;
+    --mist: #64564c;
     --sky-top: #B8C8D8;
     --sky-mid: #E0D4CC;
     --sky-warm: #F5E6D3;
@@ -22,13 +22,18 @@
     --sp-1: 8px; --sp-2: 16px; --sp-3: 24px; --sp-4: 32px;
     --ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
+  /* registered so the sky can melt from one time of day into the next; older browsers simply switch */
+  @property --sky-top { syntax: '<color>'; inherits: true; initial-value: #B8C8D8; }
+  @property --sky-mid { syntax: '<color>'; inherits: true; initial-value: #E0D4CC; }
+  @property --sky-warm { syntax: '<color>'; inherits: true; initial-value: #F5E6D3; }
+  :root { transition: --sky-top 4s linear, --sky-mid 4s linear, --sky-warm 4s linear; }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'EB Garamond', Georgia, serif; color: var(--ink); }
   body { background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-warm) 100%); }
-  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  #stage { touch-action: pinch-zoom; position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   /* ground mist is a CSS layer, not canvas alpha: 8-bit premultiplied canvas alpha bands visibly at very low opacity, and CSS gradients are dithered */
   #fog { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; pointer-events: none; z-index: 1; opacity: .5; transition: opacity 1.2s var(--ease), height 1.2s var(--ease);
-         background: linear-gradient(to bottom, rgba(239,225,209,0) 0%, rgba(239,225,209,.01) 12%, rgba(239,225,209,.04) 24%, rgba(239,225,209,.1) 36%, rgba(239,225,209,.2) 50%, rgba(239,225,209,.34) 64%, rgba(239,225,209,.52) 80%, rgba(240,226,210,.74) 100%); }
+         background: linear-gradient(to bottom, rgba(var(--haze),0) 0%, rgba(var(--haze),.01) 12%, rgba(var(--haze),.04) 24%, rgba(var(--haze),.1) 36%, rgba(var(--haze),.2) 50%, rgba(var(--haze),.34) 64%, rgba(var(--haze),.52) 80%, rgba(var(--haze),.74) 100%); }
   #fog.deep { opacity: 1; height: 52vh; }
   #grain { position: fixed; inset: 0; pointer-events: none; opacity: .09; mix-blend-mode: multiply; z-index: 2; }
 
@@ -44,13 +49,13 @@
   .row { display: flex; flex-wrap: wrap; gap: 6px; }
   button, select {
     font-family: inherit; font-size: var(--t-s); color: var(--ink);
-    background: rgba(255,255,255,.22); border: 1px solid rgba(107,93,82,.28);
+    background: rgba(255,255,255,var(--glass)); border: 1px solid rgba(var(--ink-rgb),.28);
     border-radius: 40px; padding: 7px 15px; cursor: pointer; min-height: 36px;
     transition: background .3s var(--ease), transform .3s var(--ease), border-color .3s;
   }
-  button:hover, select:hover { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.5); transform: translateY(-1px); }
+  button:hover, select:hover { background: rgba(255,255,255,calc(var(--glass) * 1.8)); border-color: rgba(var(--ink-rgb),.5); transform: translateY(-1px); }
   button:active { transform: translateY(0) scale(.97); }
-  button[aria-pressed="true"] { background: rgba(107,93,82,.16); border-color: rgba(107,93,82,.55); }
+  button[aria-pressed="true"] { background: rgba(var(--ink-rgb),.16); border-color: rgba(var(--ink-rgb),.55); }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   label.sl { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-xs); letter-spacing: .1em; color: var(--mist); }
   label.sl input { flex: 1; accent-color: var(--ink); }
@@ -60,7 +65,7 @@
   @media (max-width: 900px) { #hint { display: none; } }
   #poem { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
   .pl { position: absolute; margin: 0; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem); line-height: 1.65; letter-spacing: .02em; color: var(--ink);
-        text-shadow: 0 0 22px rgba(240,226,210,.95), 0 0 7px rgba(240,226,210,.85);
+        text-shadow: 0 0 22px rgba(var(--haze),.95), 0 0 7px rgba(var(--haze),.85);
         opacity: 0; filter: blur(9px); transform: translate(var(--tx, 0), calc(-50% + 9px));
         transition: opacity 2.6s var(--ease), filter 2.6s var(--ease), transform 3.4s var(--ease); }
   #poem.instant .pl { transition: none; }
@@ -68,7 +73,7 @@
   .pl.r { text-align: right; --tx: -100%; }
   .pl.l { text-align: left; }
   .pl.c { text-align: center; --tx: -50%; }
-  .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 50%; width: 26px; height: 1px; background: rgba(107,93,82,.4); }
+  .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 50%; width: 26px; height: 1px; background: rgba(var(--ink-rgb),.4); }
   .pl.r::after { right: -38px; } .pl.l::before { left: -38px; }
   @media (prefers-reduced-motion: reduce) { .pl { filter: none; transition: opacity .6s; transform: translate(var(--tx, 0), -50%); } }
   #mist { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100vw - 48px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem);
@@ -80,16 +85,17 @@
   #garden button { position: absolute; transform: translate(-50%, -50%); padding: 0; min-height: 0; border: 0; border-radius: 50%; background: none; pointer-events: auto; }
   #garden button:focus-visible { outline: 1px dashed var(--ink); outline-offset: 4px; }
   #whisper { position: fixed; z-index: 4; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: min(320px, calc(100vw - 32px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.4vw, 1.25rem); line-height: 1.5;
-             text-shadow: 0 0 22px rgba(240,226,210,.95), 0 0 7px rgba(240,226,210,.95), 0 0 3px rgba(240,226,210,.8); opacity: 0; transition: opacity .7s var(--ease); }
+             text-shadow: 0 0 22px rgba(var(--haze),.95), 0 0 7px rgba(var(--haze),.95), 0 0 3px rgba(var(--haze),.8); opacity: 0; transition: opacity .7s var(--ease); }
   #whisper.on { opacity: .95; }
   /* the feeling box: the one place a person writes */
   #feel { display: flex; flex-direction: column; gap: 8px; }
-  #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
-                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 10px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
-  #feel textarea::placeholder { color: rgba(107,93,82,.5); }
-  #feel textarea:focus { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.55); }
+  #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,var(--glass));
+                   border: 1px solid rgba(var(--ink-rgb),.28); border-radius: 16px; padding: 10px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
+  #feel textarea::placeholder { color: rgba(var(--ink-rgb),.8); }
+  #feel.busy textarea::placeholder { color: transparent; }                /* the words are still leaving the box */
+  #feel textarea:focus { background: rgba(255,255,255,calc(var(--glass) * 1.8)); border-color: rgba(var(--ink-rgb),.55); }
   #feel .row { align-items: center; }
-  #feel-note { overflow-wrap: anywhere; font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
+  #feel-note { overflow-wrap: anywhere; font-size: var(--t-xs); color: var(--note); font-style: italic; flex: 1 1 100%; }
   #feel-go[disabled] { opacity: .55; cursor: progress; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #ctl-body { display: none; flex-direction: column; gap: var(--sp-2); }
@@ -98,12 +104,12 @@
   @media (max-width: 600px) {
     #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; max-width: none; gap: var(--sp-1); }
     body.dev #ctl-toggle { display: inline-block; }
-    body.dev #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
+    body.dev #ctl-body { display: none; background: rgba(var(--haze),.82); padding: var(--sp-2); border-radius: 20px; }
     body.dev #panel.open #ctl-body { display: flex; }
   }
   #dev { position: fixed; right: var(--sp-3); top: var(--sp-3); z-index: 6; width: min(360px, calc(100vw - 48px)); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--t-xs); }
   #dev[hidden] { display: none; }
-  #dev textarea { height: 220px; font: 11px/1.4 Consolas, monospace; background: rgba(255,255,255,.55); border: 1px solid rgba(107,93,82,.3); border-radius: 12px; padding: 8px; color: var(--ink); resize: vertical; }
+  #dev textarea { height: 220px; font: 11px/1.4 Consolas, monospace; background: rgba(255,255,255,.55); border: 1px solid rgba(var(--ink-rgb),.3); border-radius: 12px; padding: 8px; color: #3f352e; resize: vertical; }
   #dev pre { white-space: pre-wrap; color: var(--mist); max-height: 90px; overflow: auto; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -677,6 +683,136 @@ function cellGrid(size) {
 /* ═══════════════ the clear picture ═══════════════
    Each square belongs to exactly one piece of the flower (the nearest) and shows that piece's average colour, never one stray particle.
    Then, only where two petals meet, the one behind falls into shadow and the one in front catches light. The palette itself is left alone. */
+/* ═══════════════ the sky keeps the visitor's own time of day ═══════════════
+   Four skies, each with an ink that stays readable on all of it (scripts/sky.mjs measures that). ?sky=night previews one.
+   night: how dark it is, 0..1; after dark the deepest petals and stems are lifted a little so they do not sink into the sky. */
+const SKIES = {
+  dawn:  { from: 5,  top: '#B8C8D8', mid: '#E0D4CC', warm: '#F5E6D3', ink: '#55483f', mist: '#64564c', note: '#7a4a3a', haze: [240, 226, 210], night: 0 },
+  day:   { from: 9,  top: '#A8C8DE', mid: '#DCE4E2', warm: '#F4ECDA', ink: '#4c4a44', mist: '#66645c', note: '#7a4a3a', haze: [240, 234, 220], night: 0 },
+  dusk:  { from: 17, top: '#A9A9CB', mid: '#E3BDB4', warm: '#F6D3A8', ink: '#46373a', mist: '#5c4a4c', note: '#6e3528', haze: [240, 208, 178], night: 0 },
+  night: { from: 20, top: '#12172B', mid: '#28304E', warm: '#494866', ink: '#F0E9DC', mist: '#c9c2c4', note: '#f0c4a8', haze: [58, 60, 88], night: 1 }
+};
+const skyAt = hour => hour >= 20 || hour < 5 ? 'night' : hour >= 17 ? 'dusk' : hour >= 9 ? 'day' : 'dawn';
+const skyParam = new URLSearchParams(location.search).get('sky');
+let sky = null;
+function setSky() {
+  const name = Object.hasOwn(SKIES, skyParam || '') ? skyParam : skyAt(new Date().getHours()), k = SKIES[name];
+  if (k === sky) return;
+  sky = k;
+  const st = document.documentElement.style, set = (n, v) => st.setProperty(n, v);
+  set('--sky-top', k.top); set('--sky-mid', k.mid); set('--sky-warm', k.warm); set('--ink', k.ink); set('--mist', k.mist); set('--note', k.note);
+  set('--ink-rgb', hex(k.ink).join(',')); set('--haze', k.haze.join(',')); set('--glass', k.night ? .09 : .22); set('color-scheme', k.night ? 'dark' : 'light');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', k.top);
+}
+setSky(); setInterval(setSky, 60000);
+const LIFT_TO = 128;
+/* how much to brighten a colour of this lightness against the current sky */
+const liftFor = lum => sky.night && lum < LIFT_TO ? Math.min(2.4, (lum + (LIFT_TO - lum) * .6 * sky.night) / Math.max(lum, 12)) : 1;
+/* a few slow lights after dark */
+function drawFireflies(t, o) {
+  const count = state.W < 700 ? 7 : 13;
+  for (let i = 0; i < count; i++) {
+    const h = hashId('firefly' + i), a = (h % 628) / 100, tt = reduced ? 0 : t;
+    const x = (((h >>> 4) % 1000) / 1000) * state.W + Math.sin(tt * .11 + a) * 70 + Math.sin(tt * .31 + a * 2) * 18;
+    const y = state.H * (.3 + ((h >>> 14) % 1000) / 1000 * .55) + Math.cos(tt * .14 + a) * 40;
+    const glow = reduced ? .5 : Math.pow(Math.max(0, Math.sin(tt * .5 + a * 3)), 2);
+    if (glow < .05) continue;
+    const gx = Math.round(x / o.CELL), gy = Math.round(y / o.CELL);
+    for (const [dx, dy, k] of [[0, 0, .95], [1, 0, .2], [-1, 0, .2], [0, 1, .2], [0, -1, .2]]) { ctx.fillStyle = colStr(255, 224, 152, glow * k); ctx.fillRect((gx + dx) * o.cellD, (gy + dy) * o.cellD, o.pxsD, o.pxsD); }
+  }
+}
+
+/* ═══════════════ the flower notices you ═══════════════
+   A smooth push away from the pointer, plus a breath of wind along its movement. Applied to finished positions, so growth stays a pure function of time. */
+const touch = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, on: false, near: 0 };
+const REACH = 120;
+function tendTouch(dt) {
+  const k = 1 - Math.exp(-dt * 9), px = touch.x, py = touch.y;
+  touch.x += (touch.tx - touch.x) * k; touch.y += (touch.ty - touch.y) * k;
+  touch.near += ((touch.on ? 1 : 0) - touch.near) * (1 - Math.exp(-dt * 3.5));
+  if (dt > 0) { const kv = 1 - Math.exp(-dt * 5); touch.vx += (clamp((touch.x - px) / dt / 700, -1, 1) - touch.vx) * kv; touch.vy += (clamp((touch.y - py) / dt / 700, -1, 1) - touch.vy) * kv; }
+}
+const bent = [0, 0];
+function bend(x, y, swirl) {
+  const dx = x - touch.x, dy = y - touch.y, q = 1 - (dx * dx + dy * dy) / (REACH * REACH);
+  if (q <= 0) { bent[0] = x; bent[1] = y; return bent; }
+  const w = q * q * touch.near;
+  bent[0] = x + w * (dx * .45 + touch.vx * 16 - dy * swirl); bent[1] = y + w * (dy * .45 + touch.vy * 10 + dx * swirl);
+  return bent;
+}
+function bendFlower(n) { if (touch.near < .01) return; const d = buf.d; for (let i = 0, e = n * 7; i < e; i += 7) { bend(d[i], d[i + 1], 0); d[i] = bent[0]; d[i + 1] = bent[1]; } }
+if (!reduced) {
+  const move = e => {
+    const away = e.target && e.target.closest && e.target.closest('#panel, #dev');
+    if (!touch.on && touch.near < .05) { touch.x = e.clientX; touch.y = e.clientY; }           // arrive where the pointer is, not from the last place
+    touch.tx = e.clientX; touch.ty = e.clientY; touch.on = !away;
+  };
+  addEventListener('pointermove', move, { passive: true }); addEventListener('pointerdown', move, { passive: true });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerType !== 'mouse') touch.on = false; });
+  document.documentElement.addEventListener('pointerleave', () => { touch.on = false; });
+}
+/* touching an ageing flower lets go of a petal, but only one that was about to fall by itself */
+const ALMOST = .04, shaken = { seed: null, at: {} };
+function shakePetal(x, y) {
+  const f = state.flowers[0], age = shownAge();
+  if (state.garden || state.waiting || !f || state.ageLock !== null || age < AGE.ageing || age >= AGE.dissolve) return false;
+  const h = f.headAt(age); if (Math.hypot(x - h.x, y - h.y) > h.R + 12) return false;
+  const next = f.petals.filter(q => q.fallAt > age && q.fallAt < age + ALMOST).sort((a, b) => a.fallAt - b.fallAt)[0];
+  if (!next) return false;
+  if (shaken.seed !== f.seed) { shaken.seed = f.seed; shaken.at = {}; }
+  next.fallAt = shaken.at[next.idx] = age;
+  return true;
+}
+function keepShaken(f) { if (shaken.seed === f.seed) for (const q of f.petals) if (shaken.at[q.idx] !== undefined) q.fallAt = shaken.at[q.idx]; }
+canvas.addEventListener('pointerdown', e => shakePetal(e.clientX, e.clientY));
+
+/* ═══════════════ words become the seed ═══════════════
+   The sentence breaks into the pixels it was written with. They drift to where the seed lies, circle it while the words are being read,
+   and sink into it as the flower begins. */
+const words = { ps: [], t: 0, end: 0, x: 0, y: 0, tx: 0, ty: 0, land: 0, landing: false, lost: -1 };
+function releaseWords(text) {
+  const box = feelText.getBoundingClientRect(), cs = getComputedStyle(feelText), scroll = feelText.scrollTop;
+  words.ps = [];
+  if (reduced || !box.width) return;
+  const w = Math.ceil(box.width), h = Math.ceil(box.height), cv = document.createElement('canvas'), c2 = cv.getContext('2d', { willReadFrequently: true });
+  cv.width = w; cv.height = h; c2.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; c2.textBaseline = 'middle';
+  const padX = parseFloat(cs.paddingLeft) + 1, padY = parseFloat(cs.paddingTop) + 1, lh = parseFloat(cs.lineHeight) || 26, room = w - 2 * padX;
+  let row = 0;
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const word of para.split(' ')) { const next = line ? line + ' ' + word : word; if (line && c2.measureText(next).width > room) { c2.fillText(line, padX, padY + lh * (row++ + .5) - scroll); line = word; } else line = next; }
+    c2.fillText(line, padX, padY + lh * (row++ + .5) - scroll);
+  }
+  const im = c2.getImageData(0, 0, w, h).data, hits = [];
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (im[(y * w + x) * 4 + 3] > 90) hits.push([x, y]);
+  const keep = Math.min(1, 1100 / Math.max(1, hits.length));
+  for (const [x, y] of hits) {
+    if (Math.random() > keep) continue;
+    words.ps.push({ x: box.left + x, y: box.top + y, wait: .25 + x / w * .9 + Math.random() * .7, go: 1.5 + Math.random() * 1.3, a: Math.random() * TAU, r: 8 + Math.pow(Math.random(), .7) * 34, sp: .5 + Math.random() * .9, arc: 30 + Math.random() * 90, j: Math.random() });
+  }
+  Object.assign(words, { t: 0, end: Math.max(0, ...words.ps.map(q => q.wait + q.go)), land: 0, landing: false, lost: -1 });
+}
+function aimWords(x, y, jump) { words.tx = x; words.ty = y; if (jump) { words.x = x; words.y = y; } }
+function landWords(delay = 0) { if (words.ps.length) { words.land = -delay; words.landing = true; } }
+function drawWords(dt) {
+  if (!words.ps.length) return;
+  words.t += dt;
+  const k = 1 - Math.exp(-dt * 3.2); words.x += (words.tx - words.x) * k; words.y += (words.ty - words.y) * k;
+  if (words.landing) words.land += dt;
+  if (words.lost >= 0) words.lost += dt;
+  if (words.lost > 1.2 || (words.landing && words.land > 1.9 && words.t > words.end + 1.6)) { words.ps = []; words.landing = false; return; }
+  const from = hex(sky.ink), to = sky.night ? [240, 212, 158] : [128, 92, 60];
+  for (const q of words.ps) {
+    const e = smooth((words.t - q.wait) / q.go);
+    const L = words.landing ? smooth((Math.min(words.land, words.t - q.wait - q.go) - q.j * .5) / 1.1) : 0;       // each sinks only after it has arrived
+    const ang = q.a + words.t * q.sp, R = q.r * (1 - L);
+    const x = lerp(q.x, words.x + Math.cos(ang) * R, e), y = lerp(q.y, words.y - 30 * (1 - L) + Math.sin(ang) * R * .5, e) - Math.sin(e * Math.PI) * q.arc + (words.lost > 0 ? words.lost * words.lost * 40 : 0);
+    const a = (1 - L) * (words.lost >= 0 ? 1 - smooth(words.lost / 1.2) : 1) * lerp(.95, .8, e);
+    if (a < .04) continue;
+    const m = mix(from, to, e), g = e < .02 ? 2 : lerp(2, 4, e), z = Math.max(1, Math.round((g - (e < .02 ? 0 : .6)) * state.DPR));
+    ctx.fillStyle = colStr(m[0] | 0, m[1] | 0, m[2] | 0, a); ctx.fillRect(Math.round(x * state.DPR), Math.round(y * state.DPR), z, z);
+  }
+}
 const VIVID = 1.18, SHADOW = .82, SLIVER = .93, RIM = .2, BACK = .95;
 function paintCells(f, n, o) {
   const { gw, gh, CELL, cellD, pxsD, fogA, far, whole, overlap } = o, d = buf.d, size = gw * gh, g = cellGrid(size);
@@ -723,6 +859,7 @@ function paintCells(f, n, o) {
       r = s + (r * k - s) * v; gr = s + (gr * k - s) * v; b = s + (b * k - s) * v;
       if (over && !under) { r += (255 - r) * RIM; gr += (255 - gr) * RIM; b += (255 - b) * RIM; }
     }
+    if (sky.night) { const u = liftFor(r * .3 + gr * .59 + b * .11); r *= u; gr *= u; b *= u; }
     const cs = colStr(clamp(r, 0, 255) | 0, clamp(gr, 0, 255) | 0, clamp(b, 0, 255) | 0, alpha), X = (x - 1) * cellD, Y = (y - 1) * cellD;
     if (overlap && alpha > .4) ctx.clearRect(X, Y, pxsD, pxsD);                // garden: the flower behind does not show through
     if (cs !== lastS) { ctx.fillStyle = cs; lastS = cs; }
@@ -852,6 +989,8 @@ function rebuild(restart = true) {
   state.flowers = [];
   if (!state.garden) {
     state.flowers.push(new Flower({ spec: state.spec || specFor(state.emotion, state.intensity, 4242), x: W / 2, baseY, H: H * .86, scale: sizeK, density }));
+    keepShaken(state.flowers[0]);
+    if (words.ps.length) aimWords(W / 2, baseY - 2);
   } else {
     const slots = gardenSlots(W), left = gardenLeft(W), step = (W * .98 - left) / slots;
     const items = garden.items.filter(it => itemAge(it) < 1).slice(0, slots), place = placeGarden(items.map(it => it.data.id), slots, garden.slots === slots ? garden.places : {});
@@ -879,6 +1018,7 @@ function draw(now) {
   if (!state.waiting) state.lived += lived * (shortLife() ? state.speed : 1);
   if (state.waiting && state.t > 1.1) state.t = 1.1;      // while the AI is thinking, the seed waits just before the stem starts
   updatePoem(state.t);
+  tendTouch(dt);
   const single = state.garden ? 0 : shownAge();
   mistEl.classList.toggle('on', single >= 1 && !state.waiting);
   if (state.garden) tendGarden(dt);
@@ -904,6 +1044,7 @@ function draw(now) {
     f.life = it ? it.life : state.life;
     f.step(tt, 0, buf, DPR, age);
     const n = buf.n; total += n;
+    bendFlower(n);
     if (state.glyph) {
       // depth sort (painter's algorithm) with an index sort on typed array
       const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 131072) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 131072;
@@ -930,8 +1071,10 @@ function draw(now) {
         const y = f.baseY - m.y - life * 70 * f.scaleK, x = f.x + m.x + Math.sin(state.t * .3 + m.ph * 9) * 4;
         const a = Math.sin(life * Math.PI) * m.a * a0 * fogA(y) * far;
         if (a < .03) continue;
-        ctx.fillStyle = colStr(m.c[0] | 0, m.c[1] | 0, m.c[2] | 0, a);
-        const mx = Math.round(x / CELL), my = Math.round(y / CELL);
+        const u = liftFor(m.c[0] * .3 + m.c[1] * .59 + m.c[2] * .11);
+        ctx.fillStyle = colStr(Math.min(255, m.c[0] * u) | 0, Math.min(255, m.c[1] * u) | 0, Math.min(255, m.c[2] * u) | 0, a);
+        bend(x, y, touch.near ? 1.1 : 0);                                      // dust is light enough to swirl
+        const mx = Math.round(bent[0] / CELL), my = Math.round(bent[1] / CELL);
         for (let k = 0; k < m.len; k++) {
           const gx = mx + k + 1, gy = my + 1;
           if (gx >= 0 && gy >= 0 && gx < gw && gy < gh && taken[gy * gw + gx]) continue;       // dust drifts behind the flower, not across it
@@ -941,6 +1084,10 @@ function draw(now) {
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (sky.night) drawFireflies(state.t, { CELL, cellD, pxsD: Math.max(1, cellD - Math.max(1, Math.round(DPR))) });
+  drawWords(dt);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // slow drifting mist banks along the ground
   if (!state.glyph) {
     ctx.save();
@@ -948,7 +1095,7 @@ function draw(now) {
       const cx = ((b * .21 + state.t * (.004 + b * .0013)) % 1.3 - .15) * W, cy = H - 20 - (b % 3) * H * .045, rx = W * (.28 + (b % 2) * .12), ry = H * .07;
       ctx.setTransform(DPR * rx / ry, 0, 0, DPR, cx * DPR, cy * DPR);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
-      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(242,230,216,${((inGarden ? .5 : .38) * Math.pow(1 - u, 2)).toFixed(4)})`); }
+      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(${sky.haze},${((inGarden ? .5 : .38) * Math.pow(1 - u, 2)).toFixed(4)})`); }
       ctx.fillStyle = g; ctx.fillRect(-ry, -ry, ry * 2, ry * 2);
     }
     ctx.restore();
@@ -1118,7 +1265,7 @@ function sessionId() {
 const navBtn = document.getElementById('nav'), shareBtn = document.getElementById('share');
 /* which lifetime the single flower lives: a flower opened from the garden or a shared link keeps its real one, everything else may be on the test clock */
 function setLife(data) { state.life = lifeParam > 0 ? lifeParam : state.from && data ? (data.max_age_hours || 24) * 3600 : LIFE_OVERRIDE || ((data && data.max_age_hours) || 24) * 3600; }
-function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : state.from === 'garden' ? 'Back to the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); }
+function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : state.from === 'garden' ? 'Back to the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); feelForm.classList.toggle('busy', navBtn.disabled); }
 function setUrl(set, push) {
   try {
     const p = new URLSearchParams(location.search); for (const k of ['flower', 'garden', 'from', 'feel']) p.delete(k);
@@ -1221,24 +1368,32 @@ const plantError = e => e.name === 'AbortError' ? 'that took too long. try again
 async function growFromFeeling(text) {
   text = (text || '').trim();
   if (!text || state.waiting || state.planting) return;
+  feelText.value = text;
+  releaseWords(text); feelText.value = '';
   if (state.garden) return plantInGarden(text);
   state.from = '';
   beginWaiting('reading your words…');
-  try { showFlower(await plantRequest(text), true); } catch (e) { failWaiting(plantError(e)); }
+  aimWords(state.flowers[0].x, state.flowers[0].baseY - 2, true);
+  try { showFlower(await plantRequest(text), true); landWords(); } catch (e) { failWaiting(plantError(e)); giveBack(text); }
 }
+/* planting failed: the pixels fall away and the sentence is back in the box, ready to send again */
+function giveBack(text) { if (words.ps.length) words.lost = 0; if (!feelText.value) feelText.value = text; }
 /* planted from inside the garden: it comes up among the others, and if the garden is full it takes the oldest one's place on screen */
 async function plantInGarden(text) {
   garden.visit++;                                                               // a list still on its way must not replace what we plant
   const settled = garden.items.length > 0;
   state.planting = true; state.status = 'reading your words…'; feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = ''; updateNav();
+  aimWords(gardenLeft(state.W) + (state.W - gardenLeft(state.W)) / 2, state.H * .3, true);          // the words wait in the air until there is a place for them
   let made = null;
-  try { made = await plantRequest(text); feelText.value = ''; } catch (e) { feelNote.textContent = plantError(e); }
+  try { made = await plantRequest(text); } catch (e) { giveBack(text); feelNote.textContent = plantError(e); }
   state.planting = false; state.status = ''; state.lastPhase = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; updateNav();
   if (!settled) await enterGarden(false);
   if (!made) return;
   const it = gardenItem({ ...made, age_hours: 0 });
   garden.items = [it, ...garden.items.filter(o => o.data.id !== made.id)];
   rebuild(false); choose(it);
+  if (it.f && state.garden) aimWords(it.f.x, it.f.baseY - 2);
+  landWords(.7);
 }
 async function growFromId(id) {
   if (state.waiting) return;

@@ -11,6 +11,7 @@ export function loadPage(file) {
   if (!tail.test(code)) throw new Error('could not find the end of the page script');
   code = code.replace(tail, `globalThis.__T = { Flower, EMOTIONS, SPECIES, PH, prof,
     presetToSpec: typeof presetToSpec !== 'undefined' ? presetToSpec : null,
+    SKIES: typeof SKIES !== 'undefined' ? SKIES : null, skyAt: typeof skyAt !== 'undefined' ? skyAt : null,
     placeGarden: typeof placeGarden !== 'undefined' ? placeGarden : null,
     resolveSpec: typeof resolveSpec !== 'undefined' ? resolveSpec : null };
   })();`);
@@ -27,7 +28,7 @@ export function loadPage(file) {
   };
   const sandbox = {
     document: fake(), location: { search: '' }, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, addEventListener() {}, setTimeout, clearTimeout,
+    matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, setInterval: () => 0, addEventListener() {}, setTimeout, clearTimeout,
     URLSearchParams, console, Math, Float32Array, Float64Array, Uint32Array, Uint8ClampedArray, Map, Array, Object, JSON
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;

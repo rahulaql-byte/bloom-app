@@ -69,6 +69,16 @@
   .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 50%; width: 26px; height: 1px; background: rgba(107,93,82,.4); }
   .pl.r::after { right: -38px; } .pl.l::before { left: -38px; }
   @media (prefers-reduced-motion: reduce) { .pl { filter: none; transition: opacity .6s; transform: translate(var(--tx, 0), -50%); } }
+  /* the feeling box: the one place a person writes */
+  #feel { display: flex; flex-direction: column; gap: 8px; }
+  #feel textarea { width: 100%; resize: none; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
+                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 9px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
+  #feel textarea::placeholder { color: rgba(107,93,82,.5); }
+  #feel textarea:focus { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.55); }
+  #feel .row { align-items: center; }
+  #feel-note { font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
+  #feel-go[disabled] { opacity: .55; cursor: progress; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #ctl-body { display: flex; flex-direction: column; gap: var(--sp-2); }
   #ctl-toggle { display: none; align-self: flex-start; }
   @media (max-width: 600px) {
@@ -95,6 +105,11 @@
 <div id="panel">
   <div id="title">a flower made of pixels</div>
   <div id="phase" aria-live="polite"></div>
+  <form id="feel" autocomplete="off">
+    <label class="sr" for="feel-text">How are you feeling?</label>
+    <textarea id="feel-text" maxlength="500" rows="2" placeholder="how are you feeling?"></textarea>
+    <div class="row"><button type="submit" id="feel-go">Grow it</button><span id="feel-note" role="status"></span></div>
+  </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
   <div id="ctl-body">
   <div class="row" id="emotions" role="group" aria-label="Emotion"></div>
@@ -585,6 +600,7 @@ const POEM_AT = [10, 13.5, 17, 20.5, 23.5, 26];       // seconds into the growth
 const poemEl = document.getElementById('poem');
 let poemLive = [];
 function poemLines() {
+  if (state.waiting) return [];
   const sp = state.spec, l = sp ? (sp.poem && Array.isArray(sp.poem.lines) ? sp.poem.lines : []) : (SAMPLE_POEMS[state.emotion] || []);
   return l.map(x => String(x).trim()).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
 }
@@ -627,7 +643,7 @@ function updatePoem(t) {
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
   const { W, H } = state;
-  const baseY = isMobile() ? H - 104 : H - Math.max(8, H * .02);
+  const baseY = isMobile() ? H - 214 : H - Math.max(8, H * .02);
   const density = isMobile() ? .6 : 1;
   const hScale = Math.min(1, W / 900);
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
@@ -657,6 +673,7 @@ function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min(.05, (now - (draw.last || now)) / 1000); draw.last = now;
   state.t += dt * state.speed;
+  if (state.waiting && state.t > 1.1) state.t = 1.1;      // while the AI is thinking, the seed waits just before the stem starts
   updatePoem(state.t);
   const { W, H, DPR } = state;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -744,9 +761,9 @@ function draw(now) {
   }
   // phase + audio cues (single-flower mode)
   const phase = state.garden ? 'a garden of many seasons' : f0phase();
-  if (phase !== state.lastPhase) { state.lastPhase = phase; document.getElementById('phase').textContent = phase + ' · ' + total.toLocaleString() + ' pixels'; if (!state.garden) chime(phase); }
+  if (phase !== state.lastPhase) { state.lastPhase = phase; document.getElementById('phase').textContent = state.status || (phase + ' · ' + total.toLocaleString() + ' pixels'); if (!state.garden && !state.waiting) chime(phase); }
   draw.frames = (draw.frames || 0) + 1;
-  if (draw.frames % 30 === 0) document.getElementById('phase').textContent = phase + ' · ' + total.toLocaleString() + ' pixels';
+  if (draw.frames % 30 === 0) document.getElementById('phase').textContent = state.status || (phase + ' · ' + total.toLocaleString() + ' pixels');
   window.__bloom = { particles: total, t: state.t, phase };
 }
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
@@ -840,8 +857,69 @@ if (q.get('dev') === '1') {
   document.getElementById('dev-next').onclick = () => { fi = (fi + 1) % FIXTURES.length; show(); go(); };
   show();
 }
+/* ═══════════════ the AI path: a person's words in, a flower out ═══════════════
+   POST {api}/api/v2/create-bloom {emotion_text}  ->  {id, haiku, spec, ...}  ->  Bloom.plant(spec).
+   While the request is in flight the seed waits just before the stem begins (the sprout does not depend on the spec),
+   then the growth carries on from exactly there. The manual buttons keep working alongside. */
+const API = (q.get('api') || window.BLOOM_API_URL || 'https://bloom-backend-s4r8.onrender.com').replace(/\/$/, '');
+const feelForm = document.getElementById('feel'), feelText = document.getElementById('feel-text'), feelGo = document.getElementById('feel-go'), feelNote = document.getElementById('feel-note');
+const SEED_HOLD = 1.1;
+function sessionId() {
+  try { let id = localStorage.getItem('bloom.session'); if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); localStorage.setItem('bloom.session', id); } return id; } catch (e) { return null; }
+}
+function beginWaiting(status) {
+  state.waiting = true; state.status = status; feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = '';
+  plant(presetToSpec('serenity', 0.6, 4242), { restart: true });        // a neutral seed; only its first second is ever seen
+  state.t = 0;
+}
+function endWaiting() { state.waiting = false; state.status = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; state.lastPhase = ''; }
+function showFlower(data) {
+  endWaiting();
+  const r = plant(data.spec, { restart: false });                       // carry on from the seed, now as the real flower
+  state.t = SEED_HOLD;
+  if (r.warnings.length) console.info('[bloom] spec adjusted:', r.warnings);
+  try { const p = new URLSearchParams(location.search); p.set('flower', data.id); history.replaceState(null, '', location.pathname + '?' + p.toString()); } catch (e) { /* file:// or sandboxed */ }
+}
+function failWaiting(message) {
+  endWaiting(); state.spec = null; rebuild(true);
+  feelNote.textContent = message;
+}
+async function callApi(path, options, status) {
+  const slow = setTimeout(() => { if (state.waiting) state.status = 'the garden is waking up, the first one can take a minute…'; }, 9000);
+  const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 150000);
+  try {
+    const res = await fetch(API + path, { ...options, signal: ctl.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('the server answered ' + res.status));
+    if (!data.spec) throw new Error('the server did not send a flower');
+    return data;
+  } finally { clearTimeout(slow); clearTimeout(kill); }
+}
+async function growFromFeeling(text) {
+  text = (text || '').trim();
+  if (!text || state.waiting) return;
+  beginWaiting('reading your words…');
+  try {
+    showFlower(await callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) }));
+  } catch (e) {
+    failWaiting(e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?');
+  }
+}
+async function growFromId(id) {
+  if (state.waiting) return;
+  beginWaiting('finding your flower…');
+  try { showFlower(await callApi('/api/flowers/' + encodeURIComponent(id), { method: 'GET' })); }
+  catch (e) { failWaiting('could not find that flower (' + e.message + ').'); }
+}
+feelForm.onsubmit = e => { e.preventDefault(); growFromFeeling(feelText.value); };
+feelText.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); growFromFeeling(feelText.value); } };
+window.Bloom.growFromFeeling = growFromFeeling;
+window.Bloom.api = API;
 if (q.get('t')) { state.t = +q.get('t'); poemEl.classList.add('instant'); updatePoem(state.t); }
 requestAnimationFrame(draw);
+if (q.get('flower')) growFromId(q.get('flower'));
+else if (q.get('feel')) { feelText.value = q.get('feel'); growFromFeeling(q.get('feel')); }
 })();
 </script>
 </body>

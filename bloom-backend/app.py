@@ -4,7 +4,8 @@ app.py — Bloom Flask backend.
 Routes:
   GET  /health
   POST /api/create-bloom
-  GET  /api/flowers
+  POST /api/v2/create-bloom   (poem + AI flower spec, no image; added for the pixel-flower renderer)
+  GET  /api/flowers           (?spec=1 also lists spec-only flowers)
   GET  /api/flowers/<id>
   POST /api/flowers/cleanup
 
@@ -12,6 +13,7 @@ DATABASE_URL falls back to local SQLite when unset.
 postgres:// is normalized to postgresql:// for Neon/Railway compatibility.
 """
 
+import json
 import os
 import random
 import uuid
@@ -24,9 +26,11 @@ load_dotenv()  # picks up .env for local dev; no-op in production
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect, text
 
 from ai_pipeline import generate_flower_image, generate_haiku
 from classifier import classify_emotion
+from flower_spec import generate_flower_spec
 
 # ── App setup ────────────────────────────────────────────────────────────────
 
@@ -77,6 +81,8 @@ class Flower(db.Model):
     position_y       = db.Column(db.Float, nullable=False)
     position_z       = db.Column(db.Float, nullable=False)
     session_id       = db.Column(db.String(255), nullable=True)
+    # JSON flower spec (schema bloom.flower/1). Null for flowers made by the original image pipeline.
+    spec_json        = db.Column(db.Text, nullable=True)
 
     # ── Computed properties (never stored) ──────────────────────────────────
 
@@ -97,6 +103,15 @@ class Flower(db.Model):
     def is_dead(self) -> bool:
         return self.age_progress >= 1.0
 
+    @property
+    def spec(self):
+        if not self.spec_json:
+            return None
+        try:
+            return json.loads(self.spec_json)
+        except ValueError:
+            return None
+
     def to_dict(self) -> dict:
         return {
             "id":               self.id,
@@ -115,12 +130,22 @@ class Flower(db.Model):
             "age_progress": round(self.age_progress, 6),
             "is_dead":      self.is_dead,
             "session_id":   self.session_id,
+            "spec":         self.spec,
         }
 
 
 # Create tables on first run (SQLite locally; Neon in prod handles migrations)
 with app.app_context():
     db.create_all()
+
+    # create_all() never alters an existing table, so add the new nullable column once if it is missing (idempotent).
+    try:
+        if "spec_json" not in {c["name"] for c in inspect(db.engine).get_columns("flowers")}:
+            db.session.execute(text("ALTER TABLE flowers ADD COLUMN spec_json TEXT"))
+            db.session.commit()
+    except Exception as exc:  # never block startup on a migration hiccup
+        db.session.rollback()
+        app.logger.error("spec_json column check failed: %s", exc)
 
 # ── Routes ────────────────────────────────────────────────────────────────────
 
@@ -178,11 +203,71 @@ def create_bloom():
     return jsonify(flower.to_dict()), 201
 
 
+@app.post("/api/v2/create-bloom")
+def create_bloom_v2():
+    """
+    Poem + AI-written flower spec, no image. The spec drives the frontend's animated pixel flower.
+    Same validation and error shape as /api/create-bloom. max_age_hours defaults to 24.
+    """
+    data = request.get_json(silent=True) or {}
+    emotion_text = (data.get("emotion_text") or "").strip()
+
+    if not emotion_text:
+        return jsonify({"error": "emotion_text is required and cannot be empty"}), 400
+    if len(emotion_text) > 500:
+        return jsonify({"error": "emotion_text must be 500 characters or fewer"}), 400
+
+    session_id = data.get("session_id")
+    try:
+        max_age_hours = max(1.0, min(168.0, float(data.get("max_age_hours", 24.0))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "max_age_hours must be a number"}), 400
+
+    # Stage 1: poem (unchanged prompt and model)
+    try:
+        haiku = generate_haiku(emotion_text)
+    except Exception as exc:
+        app.logger.error("Haiku generation failed: %s", exc)
+        return jsonify({"error": f"Haiku generation failed: {exc}"}), 502
+
+    # Stage 2: the model reads the person's words and the poem, and describes the flower
+    try:
+        spec = generate_flower_spec(emotion_text, haiku)
+    except Exception as exc:
+        app.logger.error("Flower spec generation failed: %s", exc)
+        return jsonify({"error": f"Flower spec generation failed: {exc}"}), 502
+
+    flower = Flower(
+        emotion_text     = emotion_text,
+        haiku            = haiku,
+        emotion_type     = classify_emotion(f"{emotion_text} {haiku}"),
+        flower_image_url = "",  # no image in this flow; the pixel renderer draws the flower from the spec
+        max_age_hours    = max_age_hours,
+        position_x       = random.uniform(-10, 10),
+        position_y       = random.uniform(-5, 5),
+        position_z       = random.uniform(15, 30),
+        session_id       = session_id,
+        spec_json        = json.dumps(spec),
+    )
+    db.session.add(flower)
+    db.session.commit()
+
+    return jsonify(flower.to_dict()), 201
+
+
 @app.get("/api/flowers")
 def list_flowers():
-    """Return all live flowers, newest first. Dead flowers excluded."""
+    """Return all live flowers, newest first. Dead flowers excluded.
+
+    Flowers made without an image (spec-only) are left out unless ?spec=1 is passed, so the
+    original image-based garden never receives a flower it cannot draw.
+    """
+    include_spec_only = request.args.get("spec") == "1"
     flowers = Flower.query.order_by(Flower.created_at.desc()).all()
-    return jsonify([f.to_dict() for f in flowers if not f.is_dead])
+    return jsonify([
+        f.to_dict() for f in flowers
+        if not f.is_dead and (include_spec_only or f.flower_image_url)
+    ])
 
 
 @app.get("/api/flowers/<flower_id>")

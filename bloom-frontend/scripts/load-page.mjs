@@ -7,7 +7,7 @@ export function loadPage(file) {
   const html = readFileSync(file, 'utf8');
   const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)];
   let code = scripts[scripts.length - 1][1];
-  const tail = /requestAnimationFrame\(draw\);\s*\}\)\(\);\s*$/;
+  const tail = /\}\)\(\);\s*$/;   // the page script is one IIFE; expose its internals just before it closes
   if (!tail.test(code)) throw new Error('could not find the end of the page script');
   code = code.replace(tail, `globalThis.__T = { Flower, EMOTIONS, SPECIES, PH, prof,
     presetToSpec: typeof presetToSpec !== 'undefined' ? presetToSpec : null,

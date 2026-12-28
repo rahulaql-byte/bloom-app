@@ -766,8 +766,9 @@ function draw(now) {
   const fogTop = H * (garden ? .58 : .7), fogSpan = H - fogTop;
   const fogK = garden ? .82 : .65;
   const fogA = y => 1 - fogK * smooth((y - fogTop) / fogSpan);
-  const CELL = state.cell, PXS = CELL - 1;          // the pixel grid: a (cell-1) px square with a 1px gap; ?px= changes it
-  const snap = v => Math.round(v / CELL) * CELL;
+  // the pixel grid: whole device pixels, so squares stay crisp at any display scaling; ?px= changes it.
+  // CELL is that rounded size back in CSS px, so particles are binned on the same grid they are drawn on.
+  const cellD = Math.max(2, Math.round(state.cell * DPR)), CELL = cellD / DPR;
 
   let total = 0;
   const fl = state.flowers;
@@ -812,7 +813,7 @@ function draw(now) {
       // Draw on integer device pixels so fractional DPR (e.g. Windows 125%/150%) never blurs square edges.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      const cellD = Math.max(2, Math.round(CELL * DPR)), gapD = Math.max(1, Math.round(DPR)), pxsD = Math.max(1, cellD - gapD);
+      const gapD = Math.max(1, Math.round(DPR)), pxsD = Math.max(1, cellD - gapD);
       for (let j = 0; j < n; j++) {
         const i = idx[j] * 7;
         if (alphaOf[j] < .03) continue;

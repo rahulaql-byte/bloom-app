@@ -25,7 +25,7 @@
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'EB Garamond', Georgia, serif; color: var(--ink); }
   body { background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-warm) 100%); }
-  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   /* ground mist is a CSS layer, not canvas alpha: 8-bit premultiplied canvas alpha bands visibly at very low opacity, and CSS gradients are dithered */
   #fog { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; pointer-events: none; z-index: 1; opacity: .5; transition: opacity 1.2s var(--ease), height 1.2s var(--ease);
          background: linear-gradient(to bottom, rgba(239,225,209,0) 0%, rgba(239,225,209,.01) 12%, rgba(239,225,209,.04) 24%, rgba(239,225,209,.1) 36%, rgba(239,225,209,.2) 50%, rgba(239,225,209,.34) 64%, rgba(239,225,209,.52) 80%, rgba(240,226,210,.74) 100%); }
@@ -35,10 +35,12 @@
   #panel {
     position: fixed; left: var(--sp-3); bottom: var(--sp-3); z-index: 5;
     display: flex; flex-direction: column; gap: var(--sp-2);
-    max-width: min(320px, calc(100vw - 48px));
+    width: min(360px, calc(100vw - 48px));
   }
-  #title { font-style: italic; font-size: var(--t-m); letter-spacing: .04em; }
+  #title { display: none; font-style: italic; font-size: var(--t-m); letter-spacing: .04em; }
   #phase { font-size: var(--t-xs); letter-spacing: .14em; text-transform: uppercase; color: var(--mist); min-height: 1.2em; }
+  #phase:empty { display: none; }
+  body.dev #title { display: block; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; }
   button, select {
     font-family: inherit; font-size: var(--t-s); color: var(--ink);
@@ -74,21 +76,22 @@
   #mist.on { opacity: .93; }
   /* the feeling box: the one place a person writes */
   #feel { display: flex; flex-direction: column; gap: 8px; }
-  #feel textarea { width: 100%; resize: none; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
-                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 9px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
+  #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
+                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 10px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
   #feel textarea::placeholder { color: rgba(107,93,82,.5); }
   #feel textarea:focus { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.55); }
   #feel .row { align-items: center; }
   #feel-note { font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
   #feel-go[disabled] { opacity: .55; cursor: progress; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  #ctl-body { display: flex; flex-direction: column; gap: var(--sp-2); }
+  #ctl-body { display: none; flex-direction: column; gap: var(--sp-2); }
   #ctl-toggle { display: none; align-self: flex-start; }
+  body.dev #ctl-body { display: flex; }
   @media (max-width: 600px) {
-    #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); max-width: none; gap: var(--sp-1); }
-    #ctl-toggle { display: inline-block; }
-    #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
-    #panel.open #ctl-body { display: flex; }
+    #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; max-width: none; gap: var(--sp-1); }
+    body.dev #ctl-toggle { display: inline-block; }
+    body.dev #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
+    body.dev #panel.open #ctl-body { display: flex; }
   }
   #dev { position: fixed; right: var(--sp-3); top: var(--sp-3); z-index: 6; width: min(360px, calc(100vw - 48px)); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--t-xs); }
   #dev[hidden] { display: none; }
@@ -101,7 +104,6 @@
 <canvas id="stage" aria-label="An animated flower made of fine pixels" role="img"></canvas>
 <div id="fog" aria-hidden="true"></div>
 <canvas id="grain" aria-hidden="true"></canvas>
-<div id="hint">press space to grow again</div>
 
 <div id="poem" role="group" aria-label="Poem"></div>
 
@@ -113,7 +115,7 @@
   <div id="phase-live" class="sr" aria-live="polite"></div>
   <form id="feel" autocomplete="off">
     <label class="sr" for="feel-text">How are you feeling?</label>
-    <textarea id="feel-text" maxlength="500" rows="2" placeholder="how are you feeling?"></textarea>
+    <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
     <div class="row"><button type="submit" id="feel-go">Grow it</button><span id="feel-note" role="status"></span></div>
   </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
@@ -618,12 +620,12 @@ function bloomG(bp) { return smooth(bp / (PH.bloom[1] - PH.bloom[0])); }
 const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', { alpha: true });
 const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { cell: 4, showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
+const state = { cell: 6, showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
 /* the single flower's age: seconds lived out of `life`. `server` is the API record for a flower that really exists. */
 const lifeParam = +new URLSearchParams(location.search).get('life');
 const LIFE_OVERRIDE = lifeParam > 0 ? lifeParam : TEST_LIFE_SECONDS;
 Object.assign(state, { lived: 0, life: LIFE_OVERRIDE || 86400, server: null, ageLock: null });
-const shortLife = () => state.life < 3600;                // a test-length life: the speed slider and "Grow again" apply to it too
+const shortLife = () => state.life < 3600;                // a test-length life: the ?dev=1 speed slider and "Grow again" apply to it too
 const rawAge = () => state.ageLock !== null ? state.ageLock : clamp(state.lived / state.life);
 /* the age to draw. A flower still growing never shows decay; if it is already old (a replayed growth) it settles into its age once open */
 function shownAge() {
@@ -719,7 +721,7 @@ function updatePoem(t) {
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
   const { W, H } = state;
-  const baseY = isMobile() ? H - 214 : H - Math.max(8, H * .02);
+  const baseY = isMobile() ? H - 164 : H - Math.max(8, H * .02);
   const density = isMobile() ? .6 : 1;
   const hScale = Math.min(1, W / 900);
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
@@ -807,6 +809,10 @@ function draw(now) {
         if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) continue;
         cellOwner[gy * gw + gx] = j;
       }
+      // Draw on integer device pixels so fractional DPR (e.g. Windows 125%/150%) never blurs square edges.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      const cellD = Math.max(2, Math.round(CELL * DPR)), gapD = Math.max(1, Math.round(DPR)), pxsD = Math.max(1, cellD - gapD);
       for (let j = 0; j < n; j++) {
         const i = idx[j] * 7;
         if (alphaOf[j] < .03) continue;
@@ -814,7 +820,7 @@ function draw(now) {
         if (gx < 0 || gy < 0 || gx >= gw || gy >= gh || cellOwner[gy * gw + gx] !== j) continue;
         const cs = colStr(d[i + 2] | 0, d[i + 3] | 0, d[i + 4] | 0, alphaOf[j]);
         if (cs !== lastS) { ctx.fillStyle = cs; lastS = cs; }
-        ctx.fillRect((gx - 1) * CELL, (gy - 1) * CELL, PXS, PXS);
+        ctx.fillRect((gx - 1) * cellD, (gy - 1) * cellD, pxsD, pxsD);
       }
       // rising motes
       const a0 = smooth((tt - 5) / 5) * (1 - smooth((age - AGE.dissolve) / (1 - AGE.dissolve)));
@@ -824,8 +830,10 @@ function draw(now) {
         const a = Math.sin(life * Math.PI) * m.a * a0 * fogA(y) * far;
         if (a < .03) continue;
         ctx.fillStyle = colStr(m.c[0] | 0, m.c[1] | 0, m.c[2] | 0, a);
-        for (let k = 0; k < m.len; k++) ctx.fillRect(snap(x) + k * CELL, snap(y), PXS, PXS);
+        const mx = Math.round(x / CELL), my = Math.round(y / CELL);
+        for (let k = 0; k < m.len; k++) ctx.fillRect((mx + k) * cellD, my * cellD, pxsD, pxsD);
       }
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
   }
   // slow drifting mist banks along the ground
@@ -841,12 +849,12 @@ function draw(now) {
     ctx.restore();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
-  // phase + audio cues (single-flower mode)
+  // phase + audio cues (single-flower mode); the stage and pixel count are only shown in ?dev=1
   const grown = !state.garden && !state.waiting && (state.t >= PH.breathe + 1 || age >= 1);
   const phase = state.garden ? 'a garden of many seasons' : grown ? lifeStage(age) : f0phase();
   const changed = phase !== state.lastPhase;
   draw.frames = (draw.frames || 0) + 1;
-  if (changed || draw.frames % 30 === 0) phaseEl.textContent = state.status || (!grown ? phase + ' · ' + total.toLocaleString() + ' pixels' : age >= 1 ? phase : phase + ' · ' + elapsedText());
+  if (changed || draw.frames % 30 === 0) phaseEl.textContent = state.status || (!isDev ? '' : !grown ? phase + ' · ' + total.toLocaleString() + ' pixels' : age >= 1 ? phase : phase + ' · ' + elapsedText());
   if (changed) { state.lastPhase = phase; if (!state.garden && !state.waiting) chime(phase); }
   const say = state.status || phase; if (say !== draw.said) { draw.said = say; liveEl.textContent = say; }   // announce stages, not every tick
   window.__bloom = { particles: total, t: state.t, phase, age };
@@ -886,14 +894,15 @@ sBtn.onclick = () => {
   if (state.sound && !actx) actx = new (window.AudioContext || window.webkitAudioContext)();
   if (actx && actx.state === 'suspended') actx.resume();
 };
-addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); rebuild(true); } });
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const keep = state.t; resize(); state.t = keep; }, 150); });
-// query params for deep-linking/testing: ?emotion=joy&intensity=80&garden=1&t=30
+// query params for deep-linking/testing: ?emotion=joy&intensity=80&garden=1&t=30&dev=1
 const q = new URLSearchParams(location.search);
+const isDev = q.get('dev') === '1';
+if (isDev) document.body.classList.add('dev');
 if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emotion'); [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === state.emotion)); }
 if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
 if (q.get('garden') === '1') { state.garden = true; gBtn.setAttribute('aria-pressed', true); }
-if (q.get('px')) state.cell = Math.max(2, Math.min(8, Math.round(+q.get('px')) || 4));
+if (q.get('px')) state.cell = Math.max(2, Math.min(12, Math.round(+q.get('px')) || 6));
 if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-pressed', true); }
 /* ═══════════════ public seam: Bloom.plant(spec) ═══════════════
    The single entry point an API response will use. Manual buttons keep working; planting a spec simply

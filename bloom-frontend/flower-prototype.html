@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#E0D4CC" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;1,400&display=swap" rel="stylesheet" />
 <style>
   :root {
     --ink: #55483f; --ink-rgb: 85,72,63; --haze: 240,226,210; --note: #7a4a3a; --glass: .22;
@@ -16,9 +16,12 @@
     --sky-top: #B8C8D8;
     --sky-mid: #E0D4CC;
     --sky-warm: #F5E6D3;
-    --t-xs: clamp(0.72rem, 1.5vw, 0.78rem);
-    --t-s: clamp(0.88rem, 1.8vw, 0.95rem);
-    --t-m: clamp(1rem, 2.2vw, 1.1rem);
+    /* Type. One family, two voices: Bloom speaks in italic, the person writes in roman. Three sizes do the work:
+       the poem leads, the words being written come next, everything else stays small. */
+    --t-xs: .875rem;                                      /* notes and labels */
+    --t-s: 1rem;                                          /* buttons */
+    --t-m: 1.1875rem;                                     /* the person's words */
+    --t-poem: clamp(1.4375rem, 1.05rem + 1.15vw, 2.125rem);
     --sp-1: 8px; --sp-2: 16px; --sp-3: 24px; --sp-4: 32px;
     --ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -28,7 +31,7 @@
   @property --sky-warm { syntax: '<color>'; inherits: true; initial-value: #F5E6D3; }
   :root { transition: --sky-top 4s linear, --sky-mid 4s linear, --sky-warm 4s linear; }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'EB Garamond', Georgia, serif; color: var(--ink); }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'EB Garamond', Georgia, serif; font-variant-numeric: oldstyle-nums; font-kerning: normal; text-rendering: optimizeLegibility; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; color: var(--ink); }
   body { background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-warm) 100%); }
   #stage { touch-action: pinch-zoom; position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   /* ground mist is a CSS layer, not canvas alpha: 8-bit premultiplied canvas alpha bands visibly at very low opacity, and CSS gradients are dithered */
@@ -42,8 +45,8 @@
     display: flex; flex-direction: column; gap: var(--sp-2);
     width: min(360px, calc(100vw - 48px));
   }
-  #title { display: none; font-style: italic; font-size: var(--t-m); letter-spacing: .04em; }
-  #phase { font-size: var(--t-xs); letter-spacing: .14em; text-transform: uppercase; color: var(--mist); min-height: 1.2em; }
+  #title { display: none; font-style: italic; font-size: var(--t-m); }
+  #phase { font-style: italic; font-size: var(--t-m); line-height: 1.3; color: var(--mist); }
   #phase:empty { display: none; }
   body.dev #title { display: block; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -57,46 +60,52 @@
   button:active { transform: translateY(0) scale(.97); }
   button[aria-pressed="true"] { background: rgba(var(--ink-rgb),.16); border-color: rgba(var(--ink-rgb),.55); }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  label.sl { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-xs); letter-spacing: .1em; color: var(--mist); }
+  label.sl { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-xs); color: var(--mist); }
   label.sl input { flex: 1; accent-color: var(--ink); }
   #emotions button { text-transform: capitalize; }
   #hint { position: fixed; top: var(--sp-3); left: 50%; transform: translateX(-50%); z-index: 5; font-size: var(--t-xs); letter-spacing: .14em; color: var(--mist); font-style: italic; text-align: center; padding: 0 var(--sp-3); }
   /* poem: set in the open air around the flower, revealed line by line as it grows */
   @media (max-width: 900px) { #hint { display: none; } }
   #poem { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
-  .pl { position: absolute; margin: 0; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem); line-height: 1.65; letter-spacing: .02em; color: var(--ink);
-        text-shadow: 0 0 22px rgba(var(--haze),.95), 0 0 7px rgba(var(--haze),.85);
+  .pl { position: absolute; width: max-content; margin: 0; font-style: italic; font-size: calc(var(--t-poem) * var(--fit, 1)); line-height: 1.24; color: var(--ink); text-wrap: balance; hanging-punctuation: first last;
         opacity: 0; filter: blur(9px); transform: translate(var(--tx, 0), calc(-50% + 9px));
         transition: opacity 2.6s var(--ease), filter 2.6s var(--ease), transform 3.4s var(--ease); }
   #poem.instant .pl { transition: none; }
   #poem.leaving .pl { transition-duration: .8s; }
-  .pl.on { opacity: .93; filter: blur(0); transform: translate(var(--tx, 0), -50%); }
+  .pl.on { opacity: 1; filter: blur(0); transform: translate(var(--tx, 0), -50%); }
   .pl.r { text-align: right; --tx: -100%; }
   .pl.l { text-align: left; }
   .pl.c { text-align: center; --tx: -50%; }
-  .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 50%; width: 26px; height: 1px; background: rgba(var(--ink-rgb),.4); }
-  .pl.r::after { right: -38px; } .pl.l::before { left: -38px; }
+  .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 54%; width: 28px; height: 1px; background: rgba(var(--ink-rgb),.45); }
+  .pl.r::after { right: -42px; } .pl.l::before { left: -42px; }
   @media (prefers-reduced-motion: reduce) { .pl { filter: none; transition: opacity .6s; transform: translate(var(--tx, 0), -50%); } }
-  #mist { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100vw - 48px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem);
+  #mist { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100vw - 48px)); text-align: center; font-style: italic; font-size: var(--t-poem); line-height: 1.24; text-wrap: balance;
           pointer-events: none; opacity: 0; transition: opacity 3s var(--ease); }
-  #mist.on { opacity: .93; }
+  #mist.on { opacity: 1; }
   /* garden: one real button per flower (hover, focus and tap all come for free) and the chosen flower's poem */
   #garden { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
   #garden[hidden] { display: none; }
   #garden button { position: absolute; transform: translate(-50%, -50%); padding: 0; min-height: 0; border: 0; border-radius: 50%; background: none; pointer-events: auto; }
   #garden button:focus-visible { outline: 1px dashed var(--ink); outline-offset: 4px; }
-  #whisper { position: fixed; z-index: 4; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: min(320px, calc(100vw - 32px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.4vw, 1.25rem); line-height: 1.5;
-             text-shadow: 0 0 22px rgba(var(--haze),.95), 0 0 7px rgba(var(--haze),.95), 0 0 3px rgba(var(--haze),.8); opacity: 0; transition: opacity .7s var(--ease); }
-  #whisper.on { opacity: .95; }
+  #whisper { position: fixed; z-index: 4; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: min(400px, calc(100vw - 32px)); text-align: center; font-style: italic; font-size: calc(var(--t-poem) * .84 * var(--fit, 1)); line-height: 1.32; text-wrap: balance;
+             text-shadow: 0 0 10px var(--sky-mid), 0 0 3px var(--sky-mid); opacity: 0; transition: opacity .7s var(--ease); }
+  #whisper.on { opacity: 1; }
   /* the feeling box: the one place a person writes */
   #feel { display: flex; flex-direction: column; gap: 8px; }
-  #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,var(--glass));
-                   border: 1px solid rgba(var(--ink-rgb),.28); border-radius: 16px; padding: 10px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
-  #feel textarea::placeholder { color: rgba(var(--ink-rgb),.8); }
+  #feel textarea { width: 100%; resize: none; field-sizing: content; min-height: 80px; max-height: 168px; font-family: inherit; font-size: var(--t-m); line-height: 1.45; color: var(--ink); background: rgba(255,255,255,var(--glass));
+                   border: 1px solid rgba(var(--ink-rgb),.28); border-radius: 16px; padding: 11px 16px; outline: none; transition: background .3s var(--ease), border-color .3s; }
+  #feel textarea::placeholder { font-style: italic; color: rgba(var(--ink-rgb),.85); }
   #feel.busy textarea::placeholder { color: transparent; }                /* the words are still leaving the box */
   #feel textarea:focus { background: rgba(255,255,255,calc(var(--glass) * 1.8)); border-color: rgba(var(--ink-rgb),.55); }
-  #feel .row { align-items: center; }
-  #feel-note { overflow-wrap: anywhere; font-size: var(--t-xs); color: var(--note); font-style: italic; flex: 1 1 100%; }
+  /* one button asks to be pressed; the rest are words you can press */
+  #feel .row { align-items: center; gap: 4px; }
+  #feel button { min-height: 40px; text-transform: lowercase; }
+  #feel-go { padding: 7px 20px; margin-right: 8px; background: rgba(var(--ink-rgb),.1); border-color: rgba(var(--ink-rgb),.5); }
+  #feel-go:hover { background: rgba(var(--ink-rgb),.18); }
+  #nav, #share, #keep, #snd { padding: 7px 10px; background: none; border-color: transparent; text-decoration: underline 1px transparent; text-underline-offset: 5px; transition: text-decoration-color .3s, background .3s; }
+  #nav:hover, #share:hover, #keep:hover { transform: none; text-decoration-color: rgba(var(--ink-rgb),.6); }
+  #snd { min-width: 40px; } #snd:hover { transform: none; background: rgba(var(--ink-rgb),.1); } #snd[aria-pressed="true"] { background: rgba(var(--ink-rgb),.18); }
+  #feel-note { overflow-wrap: anywhere; font-size: var(--t-s); line-height: 1.35; color: var(--note); font-style: italic; flex: 1 1 100%; text-wrap: pretty; }
   #feel-go[disabled] { opacity: .55; cursor: progress; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #ctl-body { display: none; flex-direction: column; gap: var(--sp-2); }
@@ -104,7 +113,6 @@
   body.dev #ctl-body { display: flex; }
   @media (max-width: 600px) {
 
-    #feel .row button { padding: 7px 11px; }
     #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; max-width: none; gap: var(--sp-1); }
     body.dev #ctl-toggle { display: inline-block; }
     body.dev #ctl-body { display: none; background: rgba(var(--haze),.82); padding: var(--sp-2); border-radius: 20px; }
@@ -908,19 +916,24 @@ const SAMPLE_POEMS = {
 const POEM_AT = [10, 13.5, 17, 20.5, 23.5, 26];       // seconds into the growth when each line surfaces
 const poemEl = document.getElementById('poem');
 let poemLive = [];
+/* the punctuation a printer would set: curly quotes, real dashes and ellipses */
+const typeset = x => String(x).trim().replace(/\.\.\./g, '\u2026').replace(/\s+--?\s+/g, ' \u2013 ').replace(/--/g, '\u2014')
+  .replace(/(^|[\s(\[\u2014\u2013])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s(\[\u2014\u2013\u201c])'(?!\d|tis\b|til\b|twas\b)/gi, '$1\u2018').replace(/'/g, '\u2019');
+/* long lines are set a little smaller, so a talkative poem still fits around its flower */
+const fitFor = lines => { const n = Math.max(0, ...lines.map(l => l.length)); return n > 80 ? .72 : n > 50 ? .85 : 1; };
 function poemLines() {
   if (state.waiting) return [];
   const sp = state.spec, l = sp ? (sp.poem && Array.isArray(sp.poem.lines) ? sp.poem.lines : []) : (SAMPLE_POEMS[state.emotion] || []);
-  return l.map(x => String(x).trim()).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
+  return l.map(typeset).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
 }
 function layoutPoem() {
   if (state.garden && poemLive.length && !reduced) {                            // walking away: the lines fade rather than vanish
     poemEl.classList.remove('instant'); poemEl.classList.add('leaving');
     for (const p of poemLive) p.classList.remove('on');
-    poemLive = []; setTimeout(() => { if (state.garden) poemEl.textContent = ''; }, 850);
+    poemLive = []; wordBoxes = []; setTimeout(() => { if (state.garden) poemEl.textContent = ''; }, 850);
     return;
   }
-  poemEl.classList.remove('leaving'); poemEl.textContent = ''; poemLive = [];
+  poemEl.classList.remove('leaving'); poemEl.textContent = ''; poemLive = []; wordBoxes = [];
   const f = state.flowers[0];
   if (state.garden || !state.showPoem || !f) return;
   const lines = poemLines(); if (!lines.length) return;
@@ -928,29 +941,53 @@ function layoutPoem() {
   const hx = f.x + f.tipX, hy = f.baseY + f.tipY;
   const R = f.headAt().R;
   const stemAt = u => { const [px, py] = f.bz(u); return [f.x + px, f.baseY + py]; };
-  const m = 24, gap = 44;
+  const m = 24, gap = 48;
+
   // anchors around the flower: upper-left of the head, right of the head, left of the stem, right of the stem, then above
   const anchors = [
     () => ({ cls: 'r', x: hx - R - gap, y: hy - R * .5, room: hx - R - gap - m }),
     () => ({ cls: 'l', x: hx + R + gap, y: hy + R * .05, room: W - (hx + R + gap) - m }),
     () => { const [sx, sy] = stemAt(.56); return { cls: 'r', x: sx - gap - 20, y: sy, room: sx - gap - 20 - m }; },
     () => { const [sx, sy] = stemAt(.27); return { cls: 'l', x: sx + gap + 20, y: sy, room: W - (sx + gap + 20) - m }; },
-    () => ({ cls: 'c', x: hx, y: hy - R - 70, room: W - 2 * m }),
-    () => ({ cls: 'c', x: hx, y: hy - R - 118, room: W - 2 * m })
+    () => ({ cls: 'c', x: hx, y: hy - R - 104, room: W - 2 * m }),
+    () => ({ cls: 'c', x: hx, y: hy - R - 56, room: W - 2 * m })
   ];
   const placed = lines.map((text, i) => {
     let a = narrow ? null : anchors[i]();
-    if (a && (a.room < 150 || a.y < 40 || a.y > H - 40)) a = null;                 // no room around the flower: fall back to the top
-    if (!a) a = { cls: 'c', x: W / 2, y: 40 + i * (W < 600 ? 54 : 70), room: Math.min(W - 2 * m, 420) };
+    if (a && (a.room < 190 || a.y < 40 || a.y > H - 40)) a = null;                 // no room around the flower: fall back to the top
+    if (!a) a = { cls: 'c', x: W / 2, y: 0, room: Math.min(W - 2 * m, 560), stack: true };
     return { text, a };
   });
   placed.forEach(({ text, a }, i) => {
     const p = document.createElement('p');
     p.className = 'pl ' + a.cls; p.textContent = text;
-    p.style.left = a.x + 'px'; p.style.top = a.y + 'px'; p.style.maxWidth = Math.min(a.room, 340) + 'px';
+    p.style.left = a.x + 'px'; p.style.top = a.y + 'px'; p.style.maxWidth = `min(${a.room}px, ${a.cls === 'c' ? 24 : 15}em)`; if (a.stack) p.dataset.stack = ''; else if (a.cls === 'c') p.dataset.above = '';
     p.dataset.at = reduced ? 0 : POEM_AT[i];
     poemEl.appendChild(p); poemLive.push(p);
   });
+  settlePoem();
+}
+/* needs real text sizes, so it runs again when the typeface arrives: stacks the lines that sit at the top as one stanza, and notes where words are */
+let wordBoxes = [];
+function settlePoem() {
+  const f = state.flowers[0]; if (!f || !poemLive.length) return;
+  const head = f.headAt(), roof = head.y - head.R * .72 - 18, stack = poemLive.filter(p => 'stack' in p.dataset), top = isMobile() ? 34 : 44, gap = 7;
+  const above = poemLive.filter(p => 'above' in p.dataset), tall = ps => ps.reduce((h, p) => h + p.offsetHeight + gap, 0);
+  // set as large as the open sky above the flower allows, but never below 15px
+  let fit = fitFor(poemLines()); poemEl.style.setProperty('--fit', fit);
+  while ((tall(stack) > roof - top || tall(above) > roof - 20) && parseFloat(getComputedStyle(poemLive[0]).fontSize) > 15.6) poemEl.style.setProperty('--fit', fit *= .95);
+  let y = top;
+  for (const p of stack) { const h = p.offsetHeight; p.style.top = y + h / 2 + 'px'; y += h + gap; }
+  y = Math.max(20 + tall(above), roof - 12);
+  for (const p of above.reverse()) { const h = p.offsetHeight; p.style.top = y - h / 2 + 'px'; y -= h + gap; }
+  wordBoxes = poemLive.map(p => { const w = p.offsetWidth, h = p.offsetHeight, x = p.offsetLeft - (p.classList.contains('r') ? w : p.classList.contains('c') ? w / 2 : 0), top = p.offsetTop - h / 2; return { p, x0: x, x1: x + w, y0: top, y1: top + h }; });
+}
+document.fonts?.ready.then(settlePoem);
+/* dust fades out where it would cross a line of the poem */
+function clearOfWords(x, y) {
+  let k = 1;
+  for (const b of wordBoxes) if (b.p.classList.contains('on')) k = Math.min(k, Math.hypot(Math.max(b.x0 - x - 18, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1)) / 22);
+  return k;
 }
 function updatePoem(t) {
   let together = 0;
@@ -1118,7 +1155,7 @@ function draw(now) {
         const life = (state.t * m.sp + m.ph) % 1;
         let y = f.baseY - m.y - life * 70 * f.scaleK, x = f.x + m.x + Math.sin(state.t * .3 + m.ph * 9) * 4;
         if (view) { x = view.x + (x - view.ox) * view.s; y = view.y + (y - view.oy) * view.s; }
-        const a = Math.sin(life * Math.PI) * m.a * a0 * fogA(y) * far;
+        const a = Math.sin(life * Math.PI) * m.a * a0 * fogA(y) * far * clearOfWords(x, y);
         if (a < .03) continue;
         const u = liftFor(m.c[0] * .3 + m.c[1] * .59 + m.c[2] * .11);
         ctx.fillStyle = colStr(Math.min(255, m.c[0] * u) | 0, Math.min(255, m.c[1] * u) | 0, Math.min(255, m.c[2] * u) | 0, a);
@@ -1164,11 +1201,11 @@ const phaseEl = document.getElementById('phase'), liveEl = document.getElementBy
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
 
 const gardenEl = document.getElementById('garden'), whisperEl = document.getElementById('whisper');
-const itemLines = it => { const l = it.data.spec && it.data.spec.poem && it.data.spec.poem.lines; return (Array.isArray(l) && l.length ? l : String(it.data.haiku || '').split('\n')).map(x => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 6); };
+const itemLines = it => { const l = it.data.spec && it.data.spec.poem && it.data.spec.poem.lines; return (Array.isArray(l) && l.length ? l : String(it.data.haiku || '').split('\n')).map(x => typeset(x).slice(0, 120)).filter(Boolean).slice(0, 6); };
 function choose(it) {
   garden.chosen = it;
   if (!it) return;
-  whisperEl.textContent = '';
+  whisperEl.textContent = ''; whisperEl.style.setProperty('--fit', fitFor(itemLines(it)));
   for (const l of itemLines(it)) { const d = document.createElement('div'); d.textContent = l; whisperEl.appendChild(d); }
 }
 function layoutGarden() {
@@ -1257,16 +1294,16 @@ async function paintKeepsake() {
   const { w, h, scale, cell } = KEEP, cv = document.createElement('canvas'), c2 = cv.getContext('2d');
   cv.width = w * scale; cv.height = h * scale;
   const family = getComputedStyle(poemEl).fontFamily, font = px => `italic ${px}px ${family}`;
-  try { await document.fonts.load(font(22)); } catch (e) { /* the fallback serif will do */ }
+  try { await Promise.all([document.fonts.load(font(22)), document.fonts.load(`15px ${family}`)]); } catch (e) { /* the fallback serif will do */ }
   const bg = c2.createLinearGradient(0, 0, 0, cv.height);
   bg.addColorStop(0, sky.top); bg.addColorStop(.55, sky.mid); bg.addColorStop(1, sky.warm); c2.fillStyle = bg; c2.fillRect(0, 0, cv.width, cv.height);
   // the poem, wrapped and centred at the top
   c2.save(); c2.scale(scale, scale); c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillStyle = sky.ink;
-  const rows = [], size = poemLines().join('').length > 220 ? 17 : 21; c2.font = font(size);
+  const rows = [], size = Math.round((poemLines().length > 4 ? 23 : 27) * fitFor(poemLines())); c2.font = font(size);
   for (const line of poemLines()) { let row = ''; for (const word of line.split(/\s+/)) { const next = row ? row + ' ' + word : word; if (row && c2.measureText(next).width > w - 96) { rows.push(row); row = word; } else row = next; } rows.push(row); }
-  const lh = size * 1.55; rows.forEach((row, i) => c2.fillText(row, w / 2, 46 + lh * i));
+  const lh = size * 1.32; rows.forEach((row, i) => c2.fillText(row, w / 2, 46 + lh * i));
   const born = new Date(Date.now() - state.lived * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-  c2.font = font(14); c2.fillText('bloom \u00b7 ' + born, w / 2, h - 22); c2.restore();
+  c2.font = `15px ${family}`; c2.fillText('bloom \u00b7 ' + born, w / 2, h - 22); c2.restore();
   // the flower, fitted into the room that is left. An old flower is kept as it was while it still had most of its petals
   const f = new Flower({ spec: state.spec, x: w / 2, baseY: h - 40, H: h, scale: 1, density: 1 }), age = Math.min(shownAge(), .7);
   keepShaken(f); f.life = state.life; buf.n = 0; f.step(SETTLED, 0, buf, scale, age);
@@ -1504,7 +1541,7 @@ const plantError = e => e.name === 'AbortError' ? 'that took too long. try again
 async function growFromFeeling(text) {
   text = (text || '').trim();
   if (!text || state.waiting || state.planting) return;
-  feelText.value = text;
+  feelText.value = text; feelNote.textContent = '';                            // the note goes first: it moves the box the words are leaving
   releaseWords(text); feelText.value = '';
   if (state.garden) return plantInGarden(text);
   state.from = '';

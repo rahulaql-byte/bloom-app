@@ -1,0 +1,55 @@
+"""No endpoint may return a person's own words or session id (offline: temporary database, AI calls stubbed).
+
+Run from bloom-backend:   python -m unittest tests.test_privacy -v
+"""
+
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+_tmp = tempfile.TemporaryDirectory()
+with mock.patch.dict(os.environ, {"DATABASE_URL": "sqlite:///" + os.path.join(_tmp.name, "test.db")}):
+    import app as bloom  # noqa: E402
+
+WORDS, SESSION = "zebra-words nobody else should read", "secret-session-42"
+SPEC = {"schema": "bloom.flower/1", "seed": 1, "flower": {"species": "cherry"}, "poem": {"lines": ["a", "b", "c"]}}
+
+
+class Privacy(unittest.TestCase):
+    def setUp(self):
+        self.client = bloom.app.test_client()
+        for name, value in (("generate_haiku", "a\nb\nc"), ("generate_flower_spec", SPEC), ("generate_flower_image", "http://x/y.webp")):
+            p = mock.patch.object(bloom, name, return_value=value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_words_and_session_are_stored_but_never_returned(self):
+        body = {"emotion_text": WORDS, "session_id": SESSION}
+        for create in ("/api/create-bloom", "/api/v2/create-bloom"):
+            made = self.client.post(create, json=body)
+            self.assertEqual(made.status_code, 201)
+            flower_id = made.get_json()["id"]
+            replies = [made] + [self.client.get(u) for u in ("/api/flowers", "/api/flowers?spec=1", f"/api/flowers/{flower_id}")]
+            for reply in replies:
+                self.assertIn(reply.status_code, (200, 201))
+                text = reply.get_data(as_text=True)
+                for secret in (WORDS, SESSION, "emotion_text", "session_id"):
+                    self.assertNotIn(secret, text)
+            with bloom.app.app_context():
+                row = bloom.db.session.get(bloom.Flower, flower_id)
+                self.assertEqual((row.emotion_text, row.session_id), (WORDS, SESSION))
+
+
+def tearDownModule():
+    with bloom.app.app_context():
+        bloom.db.session.remove()
+        bloom.db.engine.dispose()
+    _tmp.cleanup()
+
+
+if __name__ == "__main__":
+    unittest.main()

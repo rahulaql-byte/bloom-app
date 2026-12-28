@@ -113,10 +113,10 @@ class Flower(db.Model):
             return None
 
     def to_dict(self) -> dict:
+        """The public view of a flower. Anyone can read it, so it leaves out the person's own words and session id."""
         return {
             "id":               self.id,
             "created_at":       self.created_at.isoformat(),
-            "emotion_text":     self.emotion_text,
             "haiku":            self.haiku,
             "emotion_type":     self.emotion_type,
             "flower_image_url": self.flower_image_url,
@@ -129,7 +129,6 @@ class Flower(db.Model):
             "age_hours":    round(self.age_hours, 4),
             "age_progress": round(self.age_progress, 6),
             "is_dead":      self.is_dead,
-            "session_id":   self.session_id,
             "spec":         self.spec,
         }
 

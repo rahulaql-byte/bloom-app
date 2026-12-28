@@ -71,7 +71,6 @@ This document hands off the **Bloom** repository on branch `feat/flower-prototyp
     {
       "id": "uuid",
       "created_at": "2026-12-26T15:53:15.962002",
-      "emotion_text": "...",
       "haiku": "line 1\nline 2\nline 3",
       "emotion_type": "sadness",
       "flower_image_url": "",
@@ -80,10 +79,10 @@ This document hands off the **Bloom** repository on branch `feat/flower-prototyp
       "age_hours": 0.0,
       "age_progress": 0.0,
       "is_dead": false,
-      "session_id": "...",
       "spec": { /* bloom.flower/1 */ }
     }
     ```
+  - No endpoint returns `emotion_text` or `session_id`: they are stored, but responses are public.
 - `GET /api/flowers?spec=1`
   - Returns all live (`!is_dead`) flowers, newest first, including spec-only flowers (`flower_image_url == ""`).
   - Without `?spec=1`, spec-only flowers are excluded so the legacy image garden never breaks.

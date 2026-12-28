@@ -1,5 +1,7 @@
 # Bloom — Engineering Handoff (Lifecycle & Real Garden)
 
+> **Since this was written:** the pixel-flower page is now the home page. `flower-prototype.html` was renamed `index.html` (its old address redirects, keeping shared links alive), and the original `index.html` is now `original.html`, served at `/original`. File names below are the old ones.
+
 This document hands off the **Bloom** repository on branch `feat/flower-prototype` so you can build the next two milestones:
 
 1. **24-hour visual lifecycle** (mature → ageing/drooping/petal fall/desaturation → dissolve)
@@ -205,7 +207,7 @@ node scripts/build.mjs
 node scripts/preview.mjs
 
 # 3. Open in browser (wired to local backend)
-# http://127.0.0.1:4173/flower-prototype.html?api=http://127.0.0.1:5055
+# http://127.0.0.1:4173/?api=http://127.0.0.1:5055
 
 # 4. Run frontend golden + validator regression tests (must stay 100% green)
 cd D:\BLOOOM\TECHNICAL\bloom-frontend

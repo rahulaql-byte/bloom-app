@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPage } from './load-page.mjs';
 
-const T = loadPage(join(dirname(fileURLToPath(import.meta.url)), '..', 'flower-prototype.html'));
+const T = loadPage(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'));
 const make = (emotion, life) => { const f = new T.Flower({ emotion, intensity: .6, seed: 4242, x: 720, baseY: 882, H: 774, scale: 1, density: .6 }); f.life = life; return f; };
 const step = (f, age, t = 40) => { const b = { n: 0, d: new Float32Array(7 * 80000), z: new Float32Array(80000), o: new Uint32Array(80000) }; f.step(t, 0, b, 1, age); return b; };
 const same = (a, b) => a.n === b.n && Buffer.compare(Buffer.from(a.d.buffer, 0, a.n * 28), Buffer.from(b.d.buffer, 0, b.n * 28)) === 0;

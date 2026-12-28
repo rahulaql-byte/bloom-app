@@ -18,7 +18,7 @@ import { loadPage } from './load-page.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
-const pagePath = join(root, 'flower-prototype.html');
+const pagePath = join(root, 'index.html');
 const args = process.argv.slice(2);
 const flag = n => args.includes(n);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);

@@ -1,6 +1,6 @@
 // Screenshot a page after waiting REAL time (headless Chrome's --screenshot fires right after load, which is too early
 // for pages that fetch from an API and then animate). Uses Chrome's DevTools protocol over the built-in WebSocket.
-//   node scripts/shoot-wait.mjs --url http://127.0.0.1:4173/flower-prototype.html?feel=... --wait 45000 --out shot.png [--size 1440x900]
+//   node scripts/shoot-wait.mjs --url http://127.0.0.1:4173/?feel=... --wait 45000 --out shot.png [--size 1440x900]
 import { spawn } from 'node:child_process';
 import { writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';

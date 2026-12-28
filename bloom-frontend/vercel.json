@@ -1,7 +1,11 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/flower-prototype.html", "destination": "/", "permanent": false }
+  ],
   "rewrites": [
+    { "source": "/original", "destination": "/original.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

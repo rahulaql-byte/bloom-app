@@ -10,7 +10,7 @@ An emotional art system. You describe how you're feeling; Bloom writes a haiku a
 
 ```
 bloom-backend/      Flask API (Railway)
-bloom-frontend/     Single index.html (Vercel)
+bloom-frontend/     index.html is the pixel-flower page; original.html is the first version, served at /original (Vercel)
 ```
 
 ## Backend — local dev

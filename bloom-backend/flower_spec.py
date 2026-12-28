@@ -1,7 +1,7 @@
 """
 flower_spec.py: turns a person's words and the poem made from them into a structured flower spec.
 
-The spec follows schema "bloom.flower/1", which the frontend renderer (bloom-frontend/flower-prototype.html)
+The spec follows schema "bloom.flower/1", which the frontend renderer (bloom-frontend/index.html)
 reads. The model decides the emotions, the species and the colours. This module only parses and sanitises
 what it says, so that nothing malformed or oversized is ever stored or sent to a browser.
 

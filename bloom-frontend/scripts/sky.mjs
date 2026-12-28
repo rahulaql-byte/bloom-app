@@ -3,7 +3,7 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPage } from './load-page.mjs';
-const { SKIES, skyAt } = loadPage(join(dirname(fileURLToPath(import.meta.url)), '..', 'flower-prototype.html'));
+const { SKIES, skyAt } = loadPage(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'));
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const lum = c => { const [r, g, b] = c.map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };

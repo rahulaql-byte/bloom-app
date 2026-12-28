@@ -1,4 +1,4 @@
-// Loads flower-prototype.html's inline script in a stubbed DOM (no browser) and returns its internals,
+// Loads index.html's inline script in a stubbed DOM (no browser) and returns its internals,
 // so Node tools can call the renderer's real resolveSpec / Flower instead of re-implementing them.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -33,6 +33,6 @@ export function loadPage(file) {
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(code, sandbox, { filename: 'flower-prototype.html' });
+  vm.runInContext(code, sandbox, { filename: 'index.html' });
   return sandbox.__T;
 }

@@ -3,7 +3,7 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPage } from './load-page.mjs';
-const { placeGarden } = loadPage(join(dirname(fileURLToPath(import.meta.url)), '..', 'flower-prototype.html'));
+const { placeGarden } = loadPage(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'));
 let bad = 0;
 const check = (ok, msg) => { if (!ok) { bad++; if (bad < 9) console.error('FAIL ' + msg); } };
 for (let run = 0; run < 300; run++) for (const slots of [4, 6, 9]) {

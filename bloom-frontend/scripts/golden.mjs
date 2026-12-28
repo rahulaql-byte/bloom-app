@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const fileArg = args.includes('--file') ? args[args.indexOf('--file') + 1] : join(here, '..', 'flower-prototype.html');
+const fileArg = args.includes('--file') ? args[args.indexOf('--file') + 1] : join(here, '..', 'index.html');
 const goldenPath = join(here, 'golden.json');
 
 const T = loadPage(fileArg);

@@ -12,6 +12,7 @@ export function loadPage(file) {
   code = code.replace(tail, `globalThis.__T = { Flower, EMOTIONS, SPECIES, PH, prof,
     presetToSpec: typeof presetToSpec !== 'undefined' ? presetToSpec : null,
     placeGarden: typeof placeGarden !== 'undefined' ? placeGarden : null,
+    joinHeard: typeof joinHeard !== 'undefined' ? joinHeard : null, fitWords: typeof fitWords !== 'undefined' ? fitWords : null,
     resolveSpec: typeof resolveSpec !== 'undefined' ? resolveSpec : null };
   })();`);
 

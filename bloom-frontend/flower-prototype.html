@@ -35,10 +35,12 @@
   #panel {
     position: fixed; left: var(--sp-3); bottom: var(--sp-3); z-index: 5;
     display: flex; flex-direction: column; gap: var(--sp-2);
-    max-width: min(320px, calc(100vw - 48px));
+    width: min(360px, calc(100vw - 48px));
   }
-  #title { font-style: italic; font-size: var(--t-m); letter-spacing: .04em; }
+  #title { display: none; font-style: italic; font-size: var(--t-m); letter-spacing: .04em; }
   #phase { font-size: var(--t-xs); letter-spacing: .14em; text-transform: uppercase; color: var(--mist); min-height: 1.2em; }
+  #phase:empty { display: none; }
+  body.dev #title { display: block; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; }
   button, select {
     font-family: inherit; font-size: var(--t-s); color: var(--ink);
@@ -71,21 +73,22 @@
   @media (prefers-reduced-motion: reduce) { .pl { filter: none; transition: opacity .6s; transform: translate(var(--tx, 0), -50%); } }
   /* the feeling box: the one place a person writes */
   #feel { display: flex; flex-direction: column; gap: 8px; }
-  #feel textarea { width: 100%; resize: none; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
-                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 9px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
+  #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
+                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 10px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
   #feel textarea::placeholder { color: rgba(107,93,82,.5); }
   #feel textarea:focus { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.55); }
   #feel .row { align-items: center; }
   #feel-note { font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
   #feel-go[disabled] { opacity: .55; cursor: progress; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  #ctl-body { display: flex; flex-direction: column; gap: var(--sp-2); }
+  #ctl-body { display: none; flex-direction: column; gap: var(--sp-2); }
   #ctl-toggle { display: none; align-self: flex-start; }
+  body.dev #ctl-body { display: flex; }
   @media (max-width: 600px) {
-    #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); max-width: none; gap: var(--sp-1); }
-    #ctl-toggle { display: inline-block; }
-    #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
-    #panel.open #ctl-body { display: flex; }
+    #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; max-width: none; gap: var(--sp-1); }
+    body.dev #ctl-toggle { display: inline-block; }
+    body.dev #ctl-body { display: none; background: rgba(245,230,211,.82); padding: var(--sp-2); border-radius: 20px; }
+    body.dev #panel.open #ctl-body { display: flex; }
   }
   #dev { position: fixed; right: var(--sp-3); top: var(--sp-3); z-index: 6; width: min(360px, calc(100vw - 48px)); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--t-xs); }
   #dev[hidden] { display: none; }
@@ -98,7 +101,6 @@
 <canvas id="stage" aria-label="An animated flower made of fine pixels" role="img"></canvas>
 <div id="fog" aria-hidden="true"></div>
 <canvas id="grain" aria-hidden="true"></canvas>
-<div id="hint">press space to grow again</div>
 
 <div id="poem" role="group" aria-label="Poem"></div>
 
@@ -107,7 +109,7 @@
   <div id="phase" aria-live="polite"></div>
   <form id="feel" autocomplete="off">
     <label class="sr" for="feel-text">How are you feeling?</label>
-    <textarea id="feel-text" maxlength="500" rows="2" placeholder="how are you feeling?"></textarea>
+    <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
     <div class="row"><button type="submit" id="feel-go">Grow it</button><span id="feel-note" role="status"></span></div>
   </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
@@ -643,7 +645,7 @@ function updatePoem(t) {
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
   const { W, H } = state;
-  const baseY = isMobile() ? H - 214 : H - Math.max(8, H * .02);
+  const baseY = isMobile() ? H - 164 : H - Math.max(8, H * .02);
   const density = isMobile() ? .6 : 1;
   const hScale = Math.min(1, W / 900);
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
@@ -759,11 +761,12 @@ function draw(now) {
     ctx.restore();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
-  // phase + audio cues (single-flower mode)
+  // phase + audio cues (single-flower mode); pixel count is only shown in ?dev=1
   const phase = state.garden ? 'a garden of many seasons' : f0phase();
-  if (phase !== state.lastPhase) { state.lastPhase = phase; document.getElementById('phase').textContent = state.status || (phase + ' · ' + total.toLocaleString() + ' pixels'); if (!state.garden && !state.waiting) chime(phase); }
+  const phaseLabel = () => state.status || (isDev ? (phase + ' · ' + total.toLocaleString() + ' pixels') : '');
+  if (phase !== state.lastPhase) { state.lastPhase = phase; document.getElementById('phase').textContent = phaseLabel(); if (!state.garden && !state.waiting) chime(phase); }
   draw.frames = (draw.frames || 0) + 1;
-  if (draw.frames % 30 === 0) document.getElementById('phase').textContent = state.status || (phase + ' · ' + total.toLocaleString() + ' pixels');
+  if (draw.frames % 30 === 0) document.getElementById('phase').textContent = phaseLabel();
   window.__bloom = { particles: total, t: state.t, phase };
 }
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
@@ -800,10 +803,11 @@ sBtn.onclick = () => {
   if (state.sound && !actx) actx = new (window.AudioContext || window.webkitAudioContext)();
   if (actx && actx.state === 'suspended') actx.resume();
 };
-addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); rebuild(true); } });
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const keep = state.t; resize(); state.t = keep; }, 150); });
-// query params for deep-linking/testing: ?emotion=joy&intensity=80&garden=1&t=30
+// query params for deep-linking/testing: ?emotion=joy&intensity=80&garden=1&t=30&dev=1
 const q = new URLSearchParams(location.search);
+const isDev = q.get('dev') === '1';
+if (isDev) document.body.classList.add('dev');
 if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emotion'); [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === state.emotion)); }
 if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
 if (q.get('garden') === '1') { state.garden = true; gBtn.setAttribute('aria-pressed', true); }

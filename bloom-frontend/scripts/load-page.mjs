@@ -11,6 +11,7 @@ export function loadPage(file) {
   if (!tail.test(code)) throw new Error('could not find the end of the page script');
   code = code.replace(tail, `globalThis.__T = { Flower, EMOTIONS, SPECIES, PH, prof,
     presetToSpec: typeof presetToSpec !== 'undefined' ? presetToSpec : null,
+    placeGarden: typeof placeGarden !== 'undefined' ? placeGarden : null,
     resolveSpec: typeof resolveSpec !== 'undefined' ? resolveSpec : null };
   })();`);
 

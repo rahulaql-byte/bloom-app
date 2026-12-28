@@ -74,6 +74,14 @@
   #mist { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100vw - 48px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem);
           pointer-events: none; opacity: 0; transition: opacity 3s var(--ease); }
   #mist.on { opacity: .93; }
+  /* garden: one real button per flower (hover, focus and tap all come for free) and the chosen flower's poem */
+  #garden { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+  #garden[hidden] { display: none; }
+  #garden button { position: absolute; transform: translate(-50%, -50%); padding: 0; min-height: 0; border: 0; border-radius: 50%; background: none; pointer-events: auto; }
+  #garden button:focus-visible { outline: 1px dashed var(--ink); outline-offset: 4px; }
+  #whisper { position: fixed; z-index: 4; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: min(320px, calc(100vw - 32px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.4vw, 1.25rem); line-height: 1.5;
+             text-shadow: 0 0 22px rgba(240,226,210,.95), 0 0 7px rgba(240,226,210,.95), 0 0 3px rgba(240,226,210,.8); opacity: 0; transition: opacity .7s var(--ease); }
+  #whisper.on { opacity: .95; }
   /* the feeling box: the one place a person writes */
   #feel { display: flex; flex-direction: column; gap: 8px; }
   #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
@@ -109,6 +117,9 @@
 
 <div id="mist" aria-hidden="true">this flower has returned to the mist</div>
 
+<div id="garden" role="group" aria-label="Flowers in the garden" hidden></div>
+<div id="whisper" aria-hidden="true"></div>
+
 <div id="panel">
   <div id="title">a flower made of pixels</div>
   <div id="phase" aria-hidden="true"></div>
@@ -116,7 +127,7 @@
   <form id="feel" autocomplete="off">
     <label class="sr" for="feel-text">How are you feeling?</label>
     <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
-    <div class="row"><button type="submit" id="feel-go">Grow it</button><span id="feel-note" role="status"></span></div>
+    <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><span id="feel-note" role="status"></span></div>
   </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
   <div id="ctl-body">
@@ -125,7 +136,6 @@
   <label class="sl">speed <input id="speed" type="range" min="25" max="300" value="100" aria-label="Growth speed" /></label>
   <div class="row">
     <button id="regrow">Grow again</button>
-    <button id="mode-garden" aria-pressed="false">Garden</button>
     <button id="mode-glyph" aria-pressed="false">Glyphs</button>
     <button id="mode-poem" aria-pressed="true">Poem</button>
     <button id="snd" aria-pressed="false">Sound off</button>
@@ -462,6 +472,13 @@ class Flower {
     });
   }
 
+  /* where the head is at a given age (the neck bows as it wilts), and how far the open petals reach */
+  headAt(age = 0) {
+    const w = smooth((age - AGE.ageing) / (AGE.dissolve - AGE.ageing));
+    const R = (Math.max(...this.spec.flower.anatomy.layers.map(L => L.len * Math.sin(Math.min(L.open, 1.4)))) + 6) * this.k;
+    return { x: this.x + this.tipX + this.droopDir * w * this.stemH * .14, y: this.baseY + this.tipY + w * this.stemH * .09, R };
+  }
+
   phaseAt(t) { let n = PHASE_NAMES[0][1]; for (const [s, name] of PHASE_NAMES) if (t >= s) n = name; return n; }
 
   /* positions are computed from growth state each frame; age (0..1) bends the grown flower towards its end, and 0 changes nothing */
@@ -689,7 +706,7 @@ function layoutPoem() {
   const lines = poemLines(); if (!lines.length) return;
   const { W, H } = state, narrow = W < 900;
   const hx = f.x + f.tipX, hy = f.baseY + f.tipY;
-  const R = (Math.max(...f.spec.flower.anatomy.layers.map(L => L.len * Math.sin(Math.min(L.open, 1.4)))) + 6) * f.k;
+  const R = f.headAt().R;
   const stemAt = u => { const [px, py] = f.bz(u); return [f.x + px, f.baseY + py]; };
   const m = 24, gap = 44;
   // anchors around the flower: upper-left of the head, right of the head, left of the stem, right of the stem, then above
@@ -718,6 +735,39 @@ function layoutPoem() {
 function updatePoem(t) {
   for (const p of poemLive) { const on = t >= +p.dataset.at && shownAge() < .96; if (on !== p.classList.contains('on')) p.classList.toggle('on', on); }
 }
+/* ═══════════════ the garden ═══════════════
+   Each item is an API record ({id, spec, age_hours, max_age_hours, ...}); the demo garden is made of the same records, so there is one path.
+   Garden flowers always live their real lifetime: the one-minute test life would empty the garden (?life= still applies). */
+const garden = { items: [], chosen: null, demo: false, visit: 0, places: {}, slots: 0 };
+const hashId = id => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; };
+/* ids newest first -> a place for each. Whoever has a place in `kept` stays put; then older flowers choose before newer ones. */
+function placeGarden(ids, slots, kept = {}) {
+  const taken = new Set(), out = {}, show = ids.slice(0, slots);
+  for (const id of show) if (kept[id] && kept[id].slot < slots) { out[id] = kept[id]; taken.add(kept[id].slot); }
+  for (const id of show.reverse()) {
+    if (out[id]) continue;
+    const h = hashId(id); let s = h % slots;
+    while (taken.has(s)) s = (s + 1) % slots;
+    taken.add(s);
+    out[id] = { slot: s, jitter: ((h >>> 8) % 100) / 100 - .5, near: ((h >>> 16) % 100) / 100 };     // near: 0 = far back, 1 = front
+  }
+  return out;
+}
+const gardenLeft = W => W > 900 ? 420 : W * .02;           // leaves room for the feeling box on wide screens
+const gardenSlots = W => W <= 900 ? clamp(Math.round(W / 95), 4, 6) : clamp(Math.round((W - gardenLeft(W)) / 125), 5, 9);
+const itemLived = it => Math.max(0, it.data.age_hours || 0) * 3600 + (Date.now() - it.at) / 1000;
+const itemLife = it => lifeParam > 0 ? lifeParam : (it.data.max_age_hours || 24) * 3600;
+const itemAge = it => clamp(itemLived(it) / itemLife(it));
+/* growth clock: a flower under a minute old is still finishing its growth, an older one just breathes */
+const itemClock = it => it.t0 + (Date.now() - it.at) / 1000;
+function gardenItem(data) {
+  const lived = Math.max(0, data.age_hours || 0) * 3600;
+  return { data, at: Date.now(), t0: lived < 60 && !reduced ? lived : 60 + hashId(data.id) % 40, dim: 0, shown: 0 };
+}
+function demoRecords() {
+  return Object.keys(EMOTIONS).map((em, i) => ({ id: 'demo-' + em, demo: true, max_age_hours: 24, age_hours: [2, 17, 6, 20, 11, 15.5, 22.3, 9][i % 8],
+    spec: { ...presetToSpec(em, [.4, .75, .55, .6, .9, .3, .7, .5][i % 8], 100 + i * 37), poem: { lines: SAMPLE_POEMS[em] || [] } } }));
+}
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
   const { W, H } = state;
@@ -729,21 +779,20 @@ function rebuild(restart = true) {
   if (!state.garden) {
     state.flowers.push(new Flower({ spec: state.spec || specFor(state.emotion, state.intensity, 4242), x: W / 2, baseY, H: H * .86, scale: sizeK, density }));
   } else {
-    const keys = Object.keys(EMOTIONS), n = W < 700 ? 4 : 7;
-    for (let i = 0; i < n; i++) {
-      const featured = i === 3 || (n === 4 && i === 1), em = featured ? state.emotion : keys[(i * 3 + 1) % keys.length];
-      const sc = [.55, .8, .62, 1, .7, .85, .5][i % 7] * sizeK;
-      const lo = W > 900 ? 380 : W * .06, x = lo + (W - lo - W * .05) * ((i + .5) / n) + (i % 2 ? 14 : -10);
-      const age = [26, 14, 9, 26, 6.5, 19, 11.5][i % 7];       // different stages of life
-      const gSpec = featured && state.spec ? state.spec : specFor(em, [.4, .75, .55, .6, .9, .3, .7][i % 7], 100 + i * 37);
-      state.flowers.push(new Flower({ spec: gSpec, x, baseY: baseY + (i % 2 ? -6 : 4), H: H * .86, scale: sc, t0: -age + 0, density: density * .75 }));
-      state.flowers[i].age0 = age;
+    const slots = gardenSlots(W), left = gardenLeft(W), step = (W * .98 - left) / slots;
+    const items = garden.items.filter(it => itemAge(it) < 1).slice(0, slots), place = placeGarden(items.map(it => it.data.id), slots, garden.slots === slots ? garden.places : {});
+    garden.places = place; garden.slots = slots;
+    for (const it of items) {
+      const pl = place[it.data.id], sc = lerp(.52, .95, pl.near) * sizeK;
+      const f = new Flower({ spec: resolveSpec(it.data.spec, { legibility: true }).spec, x: left + step * (pl.slot + .5 + pl.jitter * .45), baseY: baseY - (1 - pl.near) * H * .07, H: H * .86, scale: sc, density: .4 });             // about one particle per visible cell; more only costs frame time
+      f.item = it; f.near = pl.near; it.f = f; it.life = itemLife(it);
+      state.flowers.push(f);
     }
+    state.flowers.sort((a, b) => a.near - b.near);                              // painted back to front
   }
   if (restart) { state.t = 0; if (!state.server || shortLife()) state.lived = 0; poemEl.classList.remove('instant'); }
-  state.gardenStart = 0;
   if (reduced) state.t = SETTLED;
-  layoutPoem();
+  layoutPoem(); layoutGarden();
   document.getElementById('fog').classList.toggle('deep', state.garden);
 }
 
@@ -756,15 +805,16 @@ function draw(now) {
   if (!state.waiting) state.lived += lived * (shortLife() ? state.speed : 1);
   if (state.waiting && state.t > 1.1) state.t = 1.1;      // while the AI is thinking, the seed waits just before the stem starts
   updatePoem(state.t);
-  const age = state.garden ? 0 : shownAge();                // the demo garden does not age yet
-  mistEl.classList.toggle('on', age >= 1 && !state.waiting);
+  const single = state.garden ? 0 : shownAge();
+  mistEl.classList.toggle('on', single >= 1 && !state.waiting);
+  if (state.garden) tendGarden(dt);
   const { W, H, DPR } = state;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   // fog: stems dissolve into mist instead of ending on a hard line
-  const garden = state.garden;
-  const fogTop = H * (garden ? .58 : .7), fogSpan = H - fogTop;
-  const fogK = garden ? .82 : .65;
+  const inGarden = state.garden;
+  const fogTop = H * (inGarden ? .58 : .7), fogSpan = H - fogTop;
+  const fogK = inGarden ? .82 : .65;
   const fogA = y => 1 - fogK * smooth((y - fogTop) / fogSpan);
   // the pixel grid: whole device pixels, so squares stay crisp at any display scaling; ?px= changes it.
   // CELL is that rounded size back in CSS px, so particles are binned on the same grid they are drawn on.
@@ -772,14 +822,11 @@ function draw(now) {
 
   let total = 0;
   const fl = state.flowers;
-  // garden: draw in order so shorter ones sit behind
-  const order = state.garden ? fl.map((f, i) => i).sort((a, b) => fl[a].scaleK - fl[b].scaleK) : fl.map((f, i) => i);
-  for (const fi of order) {
-    const f = fl[fi];
-    const t = state.garden ? Math.max(0, state.t * .15 + f.age0) : state.t;   // garden flowers drift slowly through life
-    const tt = state.garden ? Math.min(t, 30) : state.t;
+  for (const f of fl) {
+    const it = f.item;                                        // set for garden flowers only
+    const tt = it ? itemClock(it) : state.t, age = it ? itemAge(it) : single;
     buf.n = 0;
-    f.life = state.life;
+    f.life = it ? it.life : state.life;
     f.step(tt, 0, buf, DPR, age);
     const n = buf.n; total += n;
     // depth sort (painter's algorithm) with an index sort on typed array
@@ -796,7 +843,7 @@ function draw(now) {
     } else {
       // batch by quantised colour to cut fillStyle churn
       let lastS = '';
-      const far = garden ? lerp(.5, 1, clamp((f.scaleK - .5) / .55)) : 1;     // smaller garden flowers sit further back
+      const far = it ? lerp(.6, 1, f.near) * (1 - .62 * it.dim) * it.shown : 1;     // further back is fainter; the others step back when one is chosen
       // one pixel per grid cell, the front-most particle wins: crisp squares instead of overlapping, smudged blends
       const gw = Math.ceil(W / CELL) + 4, gh = Math.ceil(H / CELL) + 4, d = buf.d;
       if (cellOwner.length < gw * gh) cellOwner = new Int32Array(gw * gh);
@@ -844,24 +891,73 @@ function draw(now) {
       const cx = ((b * .21 + state.t * (.004 + b * .0013)) % 1.3 - .15) * W, cy = H - 20 - (b % 3) * H * .045, rx = W * (.28 + (b % 2) * .12), ry = H * .07;
       ctx.setTransform(DPR * rx / ry, 0, 0, DPR, cx * DPR, cy * DPR);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
-      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(242,230,216,${((garden ? .5 : .38) * Math.pow(1 - u, 2)).toFixed(4)})`); }
+      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(242,230,216,${((inGarden ? .5 : .38) * Math.pow(1 - u, 2)).toFixed(4)})`); }
       ctx.fillStyle = g; ctx.fillRect(-ry, -ry, ry * 2, ry * 2);
     }
     ctx.restore();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
   // phase + audio cues (single-flower mode); the stage and pixel count are only shown in ?dev=1
-  const grown = !state.garden && !state.waiting && (state.t >= PH.breathe + 1 || age >= 1);
-  const phase = state.garden ? 'a garden of many seasons' : grown ? lifeStage(age) : f0phase();
+  const grown = !state.garden && !state.waiting && (state.t >= PH.breathe + 1 || single >= 1);
+  const phase = state.garden ? 'a garden of many seasons' : grown ? lifeStage(single) : f0phase();
   const changed = phase !== state.lastPhase;
   draw.frames = (draw.frames || 0) + 1;
-  if (changed || draw.frames % 30 === 0) phaseEl.textContent = state.status || (!isDev ? '' : !grown ? phase + ' · ' + total.toLocaleString() + ' pixels' : age >= 1 ? phase : phase + ' · ' + elapsedText());
+  if (changed || draw.frames % 30 === 0) phaseEl.textContent = state.status || (!isDev ? '' : !grown ? phase + ' · ' + total.toLocaleString() + ' pixels' : single >= 1 ? phase : phase + ' · ' + elapsedText());
   if (changed) { state.lastPhase = phase; if (!state.garden && !state.waiting) chime(phase); }
   const say = state.status || phase; if (say !== draw.said) { draw.said = say; liveEl.textContent = say; }   // announce stages, not every tick
-  window.__bloom = { particles: total, t: state.t, phase, age };
+  window.__bloom = { particles: total, t: state.t, phase, age: single, flowers: fl.length };
 }
 const phaseEl = document.getElementById('phase'), liveEl = document.getElementById('phase-live'), mistEl = document.getElementById('mist');
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
+
+const gardenEl = document.getElementById('garden'), whisperEl = document.getElementById('whisper');
+const itemLines = it => { const l = it.data.spec && it.data.spec.poem && it.data.spec.poem.lines; return (Array.isArray(l) && l.length ? l : String(it.data.haiku || '').split('\n')).map(x => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 6); };
+function choose(it) {
+  garden.chosen = it;
+  if (!it) return;
+  whisperEl.textContent = '';
+  for (const l of itemLines(it)) { const d = document.createElement('div'); d.textContent = l; whisperEl.appendChild(d); }
+}
+function layoutGarden() {
+  gardenEl.hidden = !state.garden;
+  if (!state.garden) { gardenEl.textContent = ''; choose(null); whisperEl.classList.remove('on'); return; }
+  const focused = garden.items.find(it => it.btn && it.btn === document.activeElement);
+  gardenEl.textContent = '';
+  for (const f of [...state.flowers].sort((a, b) => a.x - b.x)) {              // left to right, so Tab walks through the garden
+    const it = f.item, b = document.createElement('button');
+    b.type = 'button'; b.style.zIndex = 1 + Math.round(f.near * 100);
+    b.setAttribute('aria-label', 'Open this flower: ' + (itemLines(it).join(', ') || f.spec.flower.species));
+    let wasChosen = true;
+    b.onpointerenter = e => { if (e.pointerType !== 'touch') choose(it); };
+    b.onpointerleave = e => { if (e.pointerType !== 'touch' && garden.chosen === it) choose(null); };
+    b.onpointerdown = e => { wasChosen = e.pointerType !== 'touch' || garden.chosen === it; };
+    b.onfocus = () => choose(it);
+    b.onblur = () => { if (garden.chosen === it) choose(null); };
+    b.onclick = () => { if (wasChosen) openFromGarden(it); else { wasChosen = true; choose(it); } };       // touch: first tap reads the poem, second opens
+    it.btn = b; gardenEl.appendChild(b);
+  }
+  if (focused && focused.btn.isConnected) focused.btn.focus();
+  if (garden.chosen && !state.flowers.some(f => f.item === garden.chosen)) choose(null);
+  placeButtons();
+}
+function placeButtons() {
+  for (const f of state.flowers) {
+    const { x, y, R } = f.headAt(itemAge(f.item)), d = Math.max(44, R * 1.7), st = f.item.btn.style;
+    st.left = x + 'px'; st.top = y + 'px'; st.width = st.height = d + 'px';
+  }
+}
+function tendGarden(dt) {
+  if (state.flowers.some(f => itemAge(f.item) >= 1)) rebuild(false);            // one has returned to the mist
+  const c = garden.chosen, ease = 1 - Math.exp(-dt * 5);
+  for (const f of state.flowers) { const it = f.item; it.shown = Math.min(1, it.shown + dt / 1.6); it.dim += ((c && c !== it ? 1 : 0) - it.dim) * ease; }
+  if ((draw.frames || 0) % 30 === 0) placeButtons();
+  const speaking = !!(c && c.f && itemClock(c) > 12);                          // a flower still growing has no words yet
+  whisperEl.classList.toggle('on', speaking);
+  if (speaking) {
+    const { x, y, R } = c.f.headAt(itemAge(c)), w = whisperEl.offsetWidth / 2 + 16;
+    whisperEl.style.left = clamp(x, w, Math.max(w, state.W - w)) + 'px'; whisperEl.style.top = Math.max(whisperEl.offsetHeight + 16, y - R * .8 - 14) + 'px';
+  }
+}
 
 /* ═══════════════ sound — soft pentatonic chimes on phase changes (opt-in) ═══════════════ */
 let actx = null;
@@ -879,15 +975,14 @@ const emWrap = document.getElementById('emotions');
 Object.keys(EMOTIONS).forEach(k => {
   const b = document.createElement('button'); b.textContent = k; b.dataset.k = k; b.setAttribute('aria-pressed', k === state.emotion);
   b.style.borderColor = EMOTIONS[k].primary + '99';
-  b.onclick = () => { state.spec = null; state.server = null; state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
+  b.onclick = () => { if (state.waiting || state.planting) return; if (state.garden) leaveGarden(); state.spec = null; state.server = null; setLife(null); state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
   emWrap.appendChild(b);
 });
 document.getElementById('intensity').oninput = e => { state.intensity = e.target.value / 100; if (state.spec) state.spec = { ...state.spec, flower: { ...state.spec.flower, intensity: state.intensity } }; const keep = state.t; rebuild(false); state.t = keep; };
 document.getElementById('speed').oninput = e => { state.speed = e.target.value / 100; };
 document.getElementById('regrow').onclick = () => { rebuild(true); };
 document.getElementById('ctl-toggle').onclick = e => { const o = document.getElementById('panel').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
-const gBtn = document.getElementById('mode-garden'), glBtn = document.getElementById('mode-glyph'), sBtn = document.getElementById('snd');
-gBtn.onclick = () => { state.garden = !state.garden; gBtn.setAttribute('aria-pressed', state.garden); rebuild(true); state.lastPhase = ''; };
+const glBtn = document.getElementById('mode-glyph'), sBtn = document.getElementById('snd');
 document.getElementById('mode-poem').onclick = e => { state.showPoem = !state.showPoem; e.currentTarget.setAttribute('aria-pressed', state.showPoem); layoutPoem(); };
 glBtn.onclick = () => { state.glyph = !state.glyph; glBtn.setAttribute('aria-pressed', state.glyph); };
 sBtn.onclick = () => {
@@ -902,7 +997,7 @@ const isDev = q.get('dev') === '1';
 if (isDev) document.body.classList.add('dev');
 if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emotion'); [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === state.emotion)); }
 if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
-if (q.get('garden') === '1') { state.garden = true; gBtn.setAttribute('aria-pressed', true); }
+if (q.get('garden') === '1') state.garden = true;
 if (q.get('px')) state.cell = Math.max(2, Math.min(12, Math.round(+q.get('px')) || 6));
 if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-pressed', true); }
 /* ═══════════════ public seam: Bloom.plant(spec) ═══════════════
@@ -963,50 +1058,111 @@ const SEED_HOLD = 1.1;
 function sessionId() {
   try { let id = localStorage.getItem('bloom.session'); if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); localStorage.setItem('bloom.session', id); } return id; } catch (e) { return null; }
 }
+const navBtn = document.getElementById('nav');
+/* which lifetime the single flower lives: a flower opened from the garden keeps its real one, everything else may be on the test clock */
+function setLife(data) { state.life = lifeParam > 0 ? lifeParam : state.fromGarden && data ? (data.max_age_hours || 24) * 3600 : LIFE_OVERRIDE || ((data && data.max_age_hours) || 24) * 3600; }
+function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : state.fromGarden ? 'Back to the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); }
+function setUrl(set, push) {
+  try {
+    const p = new URLSearchParams(location.search); for (const k of ['flower', 'garden', 'from', 'feel']) p.delete(k);
+    for (const k in set) p.set(k, set[k]);
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (p.toString() ? '?' + p : ''));
+  } catch (e) { /* file:// or sandboxed */ }
+}
+async function enterGarden(push) {
+  if (state.waiting || state.planting) return;
+  const visit = ++garden.visit;
+  state.garden = true; garden.items = []; garden.chosen = null; garden.demo = false;
+  state.status = 'walking to the garden…'; state.lastPhase = ''; feelNote.textContent = '';
+  if (push) setUrl({ garden: 1 }, true);
+  rebuild(false); updateNav();
+  let list = [], note = '';
+  if (q.get('demo') !== '1') {
+    try {
+      list = await callApi('/api/flowers?spec=1', { method: 'GET' });
+      list = (Array.isArray(list) ? list : []).filter(d => d && d.id && d.spec && typeof d.spec === 'object' && !d.is_dead);     // image-only flowers from the first version have no spec
+      if (!list.length) note = 'nothing is in bloom right now. these flowers are imagined.';
+    } catch (e) { note = 'the garden is out of reach right now. these flowers are imagined.'; }
+  }
+  if (visit !== garden.visit || !state.garden) return;                          // left before it arrived
+  garden.demo = !list.length;
+  garden.items = (garden.demo ? demoRecords() : list).map(gardenItem);
+  state.status = ''; state.lastPhase = ''; feelNote.textContent = note;
+  rebuild(false);
+}
+function leaveGarden() {
+  garden.visit++; state.garden = false; state.status = ''; state.lastPhase = ''; feelNote.textContent = '';
+  if (!state.server) setUrl({}, false); else setUrl(state.fromGarden ? { flower: state.server.id, from: 'garden' } : { flower: state.server.id }, false);
+  rebuild(false); updateNav();
+}
+function openFromGarden(it) {
+  if (state.planting) return;
+  garden.visit++; state.garden = false; feelNote.textContent = '';
+  const data = { ...it.data, age_hours: itemLived(it) / 3600 };
+  if (!data.demo) setUrl({ flower: data.id, from: 'garden' }, true);
+  state.fromGarden = true;
+  showFlower(data, false);
+  navBtn.focus({ preventScroll: true });
+}
+navBtn.onclick = () => { if (state.garden) leaveGarden(); else enterGarden(true); };
 function beginWaiting(status) {
-  state.waiting = true; state.status = status; feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = '';
+  state.waiting = true; state.status = status; updateNav(); feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = '';
   plant(presetToSpec('serenity', 0.6, 4242), { restart: true });        // a neutral seed; only its first second is ever seen
   state.t = 0;
 }
-function endWaiting() { state.waiting = false; state.status = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; state.lastPhase = ''; }
+function endWaiting() { state.waiting = false; state.status = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; state.lastPhase = ''; updateNav(); }
 function showFlower(data, fresh) {
   endWaiting();
   const r = plant(data.spec, { restart: false });                       // carry on from the seed, now as the real flower
   state.server = data;
-  state.life = LIFE_OVERRIDE || (data.max_age_hours || 24) * 3600;
+  setLife(data);
   state.lived = Math.max(0, data.age_hours || 0) * 3600;
   // just planted (or reopened within moments): grow from the seed. Otherwise it is already in bloom, at its real age, poem and all.
   const reopened = !fresh && state.lived > PH.breathe;
   state.t = reopened || reduced ? SETTLED : fresh ? SEED_HOLD : Math.max(SEED_HOLD, state.lived);
   poemEl.classList.toggle('instant', reopened);
   if (r.warnings.length) console.info('[bloom] spec adjusted:', r.warnings);
-  try { const p = new URLSearchParams(location.search); p.set('flower', data.id); history.replaceState(null, '', location.pathname + '?' + p.toString()); } catch (e) { /* file:// or sandboxed */ }
+  if (!data.demo) setUrl(state.fromGarden ? { flower: data.id, from: 'garden' } : { flower: data.id }, false);
 }
 function failWaiting(message) {
-  endWaiting(); state.spec = null; state.life = LIFE_OVERRIDE || 86400; rebuild(true);
+  endWaiting(); state.spec = null; state.fromGarden = false; setLife(null); updateNav(); rebuild(true);
   feelNote.textContent = message;
 }
 async function callApi(path, options, status) {
-  const slow = setTimeout(() => { if (state.waiting) state.status = 'the garden is waking up, the first one can take a minute…'; }, 9000);
+  const slow = setTimeout(() => { if (state.status) state.status = 'the garden is waking up, the first one can take a minute…'; }, 9000);
   const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 150000);
   try {
     const res = await fetch(API + path, { ...options, signal: ctl.signal });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || ('the server answered ' + res.status));
-    if (!data.spec) throw new Error('the server did not send a flower');
+    if (!Array.isArray(data) && !data.spec) throw new Error('the server did not send a flower');
     return data;
   } finally { clearTimeout(slow); clearTimeout(kill); }
 }
+const plantRequest = text => callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) });
+const plantError = e => e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?';
 async function growFromFeeling(text) {
   text = (text || '').trim();
-  if (!text || state.waiting) return;
+  if (!text || state.waiting || state.planting) return;
+  if (state.garden) return plantInGarden(text);
+  state.fromGarden = false;
   beginWaiting('reading your words…');
-  try {
-    showFlower(await callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) }), true);
-  } catch (e) {
-    failWaiting(e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?');
-  }
+  try { showFlower(await plantRequest(text), true); } catch (e) { failWaiting(plantError(e)); }
+}
+/* planted from inside the garden: it comes up among the others, and if the garden is full it takes the oldest one's place on screen */
+async function plantInGarden(text) {
+  garden.visit++;                                                               // a list still on its way must not replace what we plant
+  const settled = garden.items.length > 0;
+  state.planting = true; state.status = 'reading your words…'; feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = ''; updateNav();
+  let made = null;
+  try { made = await plantRequest(text); feelText.value = ''; } catch (e) { feelNote.textContent = plantError(e); }
+  state.planting = false; state.status = ''; state.lastPhase = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; updateNav();
+  if (!settled) await enterGarden(false);
+  if (!made) return;
+  const it = gardenItem({ ...made, age_hours: 0 });
+  garden.items = [it, ...garden.items.filter(o => o.data.id !== made.id)];
+  rebuild(false); choose(it);
 }
 async function growFromId(id) {
   if (state.waiting) return;
@@ -1031,8 +1187,18 @@ if (q.get('dev') === '1') {
 }
 if (q.get('t')) { state.t = +q.get('t'); poemEl.classList.add('instant'); updatePoem(state.t); }
 requestAnimationFrame(draw);
+state.fromGarden = q.get('from') === 'garden'; updateNav();
 if (q.get('flower')) growFromId(q.get('flower'));
+else if (state.garden) enterGarden(false);
 else if (q.get('feel')) { feelText.value = q.get('feel'); growFromFeeling(q.get('feel')); }
+/* the browser's Back and Forward buttons move between the garden and its flowers */
+addEventListener('popstate', () => {
+  if (state.waiting || state.planting) return;
+  const p = new URLSearchParams(location.search), id = p.get('flower');
+  if (p.get('garden') === '1') return void enterGarden(false);
+  garden.visit++; state.garden = false; state.status = ''; state.fromGarden = p.get('from') === 'garden'; feelNote.textContent = '';
+  if (id) growFromId(id); else { state.spec = null; state.server = null; setLife(null); rebuild(true); updateNav(); }
+});
 })();
 </script>
 </body>

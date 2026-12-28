@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "preview": "node scripts/preview.mjs",
-    "test": "node scripts/golden.mjs && node scripts/lifecycle.mjs"
+    "test": "node scripts/golden.mjs && node scripts/lifecycle.mjs && node scripts/garden.mjs"
   },
   "engines": { "node": ">=18" }
 }

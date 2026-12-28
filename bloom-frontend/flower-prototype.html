@@ -69,6 +69,9 @@
   .pl.r::after, .pl.l::before { content: ''; position: absolute; top: 50%; width: 26px; height: 1px; background: rgba(107,93,82,.4); }
   .pl.r::after { right: -38px; } .pl.l::before { left: -38px; }
   @media (prefers-reduced-motion: reduce) { .pl { filter: none; transition: opacity .6s; transform: translate(var(--tx, 0), -50%); } }
+  #mist { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100vw - 48px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.5vw, 1.4rem);
+          pointer-events: none; opacity: 0; transition: opacity 3s var(--ease); }
+  #mist.on { opacity: .93; }
   /* the feeling box: the one place a person writes */
   #feel { display: flex; flex-direction: column; gap: 8px; }
   #feel textarea { width: 100%; resize: none; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
@@ -102,9 +105,12 @@
 
 <div id="poem" role="group" aria-label="Poem"></div>
 
+<div id="mist" aria-hidden="true">this flower has returned to the mist</div>
+
 <div id="panel">
   <div id="title">a flower made of pixels</div>
-  <div id="phase" aria-live="polite"></div>
+  <div id="phase" aria-hidden="true"></div>
+  <div id="phase-live" class="sr" aria-live="polite"></div>
   <form id="feel" autocomplete="off">
     <label class="sr" for="feel-text">How are you feeling?</label>
     <textarea id="feel-text" maxlength="500" rows="2" placeholder="how are you feeling?"></textarea>
@@ -127,6 +133,8 @@
 
 <div id="dev" hidden>
   <div class="row"><strong>spec harness</strong><button id="dev-plant">Plant spec</button><button id="dev-next">Next example</button></div>
+  <label class="sl">age <input id="dev-age" type="range" min="0" max="1000" value="0" aria-label="Preview age" /><span id="dev-age-label"></span></label>
+  <div class="row"><button id="dev-age-live">Live age</button></div>
   <textarea id="dev-json" spellcheck="false" aria-label="Flower spec JSON"></textarea>
   <pre id="dev-log" aria-live="polite"></pre>
 </div>
@@ -311,6 +319,16 @@ function resolveSpec(input, opts = {}) {
 const PH = { sprout: [0, 1.5], stem: [1.2, 5.2], leaf: [4.2, 9], bud: [8.4, 13], bloom: [13, 21], breathe: 21 };
 const PHASE_NAMES = [[0, 'seed'], [1.5, 'sprouting'], [5.2, 'leafing'], [9, 'budding'], [13, 'unfolding'], [21, 'breathing']];
 
+/* ═══════════════ lifecycle: how a grown flower ages ═══════════════
+   age runs 0..1 over a flower's whole life. Growth (PH) plays on its own clock and is not affected by it.
+   TEST_LIFE_SECONDS squeezes every flower's life into one minute, in this page only: the backend still stores 24 h.
+   >>> Set it to null to go back to the real lifetime (the server's max_age_hours, 24 h by default). <<<
+   ?life=<seconds> overrides either one, e.g. ?life=86400. */
+const TEST_LIFE_SECONDS = 60;
+const AGE = { ageing: .6, dissolve: .9 };
+const FALL_SECONDS = 5;                                   // one petal's drift to the ground, in real time whatever the lifetime
+const lifeStage = age => age >= 1 ? 'returned to the mist' : age >= AGE.dissolve ? 'dissolving' : age >= AGE.ageing ? 'ageing' : 'mature';
+
 /* ═══════════════ the Flower ═══════════════ */
 class Flower {
   constructor(opts) {
@@ -431,16 +449,33 @@ class Flower {
     this.stemH = stemH;
     this.tipX = P[3][0]; this.tipY = P[3][1];
     this.tilt = S.tilt;
+    /* ageing: which petals let go, and when. Its own random stream, so growth output is untouched and a reload drops the same petals */
+    const rndAge = mulberry((this.seed ^ 0x5f3759df) >>> 0);
+    this.droopDir = rndAge() < .5 ? -1 : 1;
+    const falling = this.petals.filter(q => q.layer >= 0).map(q => ({ q, key: q.layer * .35 + rndAge() })).sort((a, b) => a.key - b.key);   // outer petals tend to go first
+    const nFall = Math.max(1, Math.round(falling.length * .7));                    // the rest stay on until the flower dissolves
+    falling.forEach(({ q }, i) => {
+      q.fallAt = i < nFall ? AGE.ageing + .03 + (AGE.dissolve - AGE.ageing - .03) * (i + rndAge() * .6) / nFall : Infinity;
+      q.spin = (rndAge() < .5 ? -1 : 1) * (1.2 + rndAge() * 2); q.driftX = (rndAge() - .5) * 170; q.flutter = rndAge() * TAU;
+    });
   }
 
   phaseAt(t) { let n = PHASE_NAMES[0][1]; for (const [s, name] of PHASE_NAMES) if (t >= s) n = name; return n; }
 
-  /* positions are computed from growth state each frame */
-  step(t, sway, out, DPR) {
+  /* positions are computed from growth state each frame; age (0..1) bends the grown flower towards its end, and 0 changes nothing */
+  step(t, sway, out, DPR, age = 0) {
+    if (age >= 1) { out.n = 0; return 0; }
+    const wilt = smooth((age - AGE.ageing) / (AGE.dissolve - AGE.ageing)), gone = clamp((age - AGE.dissolve) / (1 - AGE.dissolve));
+    const calm = 1 - .65 * wilt;                          // movement quietens by amplitude: slowing the frequency of a sin(t) would make it lurch
+    const move = reduced ? 0 : 1;                         // reduced motion: petals and pixels fade where they are
+    const fallSpan = Math.min(.08, FALL_SECONDS / (this.life || 60));
+    // the stem bows sideways and sinks, most of all at the neck; u is the position along the stem
+    const bowX = u => this.droopDir * wilt * this.stemH * (.07 * u * u + .07 * Math.pow(u, 7)), bowY = u => wilt * this.stemH * (.03 * u * u + .06 * Math.pow(u, 7));
+    const nod = this.droopDir * wilt * .5, cosN = Math.cos(nod), sinN = Math.sin(nod);
     const stemG = easeOut((t - PH.stem[0]) / (PH.stem[1] - PH.stem[0]));
     const budG = smooth((t - PH.bud[0]) / (PH.bud[1] - PH.bud[0]));
         const sproutG = smooth(t / PH.sprout[1]);
-    const swayAt = (u) => Math.sin(t * .8 + this.seed) * 2.6 * u * u * this.scaleK + Math.sin(t * .37 + this.seed * 2) * 1.6 * u * u * this.scaleK;
+    const swayAt = (u) => Math.sin(t * .8 + this.seed) * 2.6 * u * u * this.scaleK * calm + Math.sin(t * .37 + this.seed * 2) * 1.6 * u * u * this.scaleK * calm;
     const ox = this.x, oy = this.baseY;
     const cosT = Math.cos(this.tilt), sinT = Math.sin(this.tilt);
     const tipSway = swayAt(1), tx = this.tipX + tipSway, ty = this.tipY * stemG;
@@ -468,6 +503,7 @@ class Flower {
           // fine drift on the growing tip
           const settle = clamp((stemG - p.u) * 6);
           x += Math.sin(p.jit + t * 3) * (1 - settle) * 5; y += (1 - settle) * 6;
+          if (wilt) { x += bowX(p.u); y += bowY(p.u); }
           break;
         }
         case 'leaf': {
@@ -482,6 +518,7 @@ class Flower {
           const lx = Math.cos(a) * su * lf.len - Math.sin(a) * sv;
           const ly = Math.sin(a) * su * lf.len + Math.cos(a) * sv + su * su * lf.len * .15;
           x = ox + lf.ax + swayAt(lf.ua) + lx + Math.sin(t * 1.1 + p.jit * .1 + lf.ua) * su * 1.3; y = oy + lf.ay + ly;
+          if (wilt) { x += bowX(lf.ua); y += bowY(lf.ua) + wilt * su * su * lf.len * .35; }
           light = (-Math.sin(a) * .05); break;
         }
         case 'disc': {
@@ -506,14 +543,14 @@ class Flower {
           let open = isSep ? smooth(bloomPhase / 9) : smooth(clamp((bloomG(bloomPhase) - delay) / (1 - delay)));
           // bud: tight, closed petals; reveal growth from tip-first sprout
           const closedScale = isSep ? 1 : lerp(.22, 1, grow);
-          const L = pet.len * closedScale;
+          const L = pet.len * closedScale * (1 - .1 * wilt);
           const s = p.u * L;
           if (!isSep) { vis = clamp(grow * 6 - p.u * 2); if (vis <= 0) continue; }
           // elevation from vertical: closed = ~.14 rad (tight bud) → pet.open
           const phi0 = isSep ? .12 : .1 + pet.layer * .04;
           let phi = lerp(phi0, pet.open, open);
           // breathing flex after bloom
-          if (t > PH.bloom[1]) phi += Math.sin(t * .6 + pet.idx * .9) * .02;
+          if (t > PH.bloom[1]) phi += Math.sin(t * .6 + pet.idx * .9) * .02 * calm;
           // curl progressively bends the petal outward along length
           const curl = pet.curl * (isSep ? 1 : (.25 + .75 * open));
           const phiS = phi + curl * p.u * .9 - (isSep ? 0 : (1 - open) * p.u * .08);
@@ -532,8 +569,27 @@ class Flower {
           y = cy - Yh * cosT + Z * sinT;          // head seen from slightly above: near petals sit lower
           depth = Z;                              // nearer petals paint last
           light = (Z / (pet.len + 1)) * .06 + (p.u - .5) * .05;
+          if (wilt) y += wilt * p.u * p.u * L * .28;                               // tired petals hang from their tips
+          if (age > pet.fallAt) {
+            const f = (age - pet.fallAt) / fallSpan;
+            if (f >= 1) continue;                                                  // already on the ground, taken by the mist
+            const mR = Math.sin(phi) * L * .5, mx = cx + rx * mR + swayAt(1), my = cy - Math.cos(phi) * L * .5 * cosT + rz * mR * sinT;
+            const ang = pet.spin * f * move, ca = Math.cos(ang), sa = Math.sin(ang), dx = x - mx, dy = y - my;
+            const flat = 1 - .55 * move * Math.abs(Math.sin(f * 5)) ;               // turns edge-on as it flutters
+            x = mx + (dx * ca - dy * sa) + move * (pet.driftX * f + (Math.sin(f * 7 + pet.flutter) - Math.sin(pet.flutter)) * 16) * this.scaleK;
+            y = my + (dx * sa + dy * ca) * flat + move * Math.pow(f, 1.5) * Math.max(0, oy - 12 - my);
+            vis *= 1 - smooth((f - (move ? .6 : 0)) / (move ? .4 : 1)); depth += 200 * f;
+          }
           break;
         }
+      }
+      if (wilt && (p.r === 'petal' || p.r === 'sepal' || p.r === 'disc')) {         // the head nods with the bowed neck
+        const hx = cx + swayAt(1), dx = x - hx, dy = y - cy;
+        x = hx + dx * cosN - dy * sinN + bowX(1); y = cy + dx * sinN + dy * cosN + bowY(1);
+      }
+      if (gone) {                                         // pixels loosen a few at a time and rise like the motes
+        const e = clamp(gone * 1.5 - p.b * .5), lift = move * Math.pow(e, 1.5) * this.scaleK;
+        x += Math.cos(p.jit) * 80 * lift; y -= (50 + 130 * (p.jit / TAU)) * lift; vis *= 1 - smooth(e);
       }
       if (vis <= 0) continue;
       // grain / shimmer (Fujifilm-ish): fixed per-particle luminance noise + slow flicker
@@ -541,6 +597,10 @@ class Flower {
       let [r, g, b] = p.c;
       const l = light * 255;
       r = clamp((r + l) * shimmer, 0, 255); g = clamp((g + l) * shimmer, 0, 255); b = clamp((b + l) * shimmer, 0, 255);
+      if (wilt) {                                         // colour drains towards a warm, faded sepia
+        const lum = r * .3 + g * .59 + b * .11, m = wilt * (p.r === 'petal' ? .6 : .5);
+        r = lerp(r, Math.min(255, lum * 1.06), m); g = lerp(g, lum * .97, m); b = lerp(b, lum * .82, m);
+      }
       if (count >= out.z.length) break;                // never write past the buffers
       const idx = count * 7;
       out.d[idx] = x; out.d[idx + 1] = y; out.d[idx + 2] = r; out.d[idx + 3] = g; out.d[idx + 4] = b;
@@ -559,6 +619,22 @@ const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', {
 const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const state = { cell: 4, showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
+/* the single flower's age: seconds lived out of `life`. `server` is the API record for a flower that really exists. */
+const lifeParam = +new URLSearchParams(location.search).get('life');
+const LIFE_OVERRIDE = lifeParam > 0 ? lifeParam : TEST_LIFE_SECONDS;
+Object.assign(state, { lived: 0, life: LIFE_OVERRIDE || 86400, server: null, ageLock: null });
+const shortLife = () => state.life < 3600;                // a test-length life: the speed slider and "Grow again" apply to it too
+const rawAge = () => state.ageLock !== null ? state.ageLock : clamp(state.lived / state.life);
+/* the age to draw. A flower still growing never shows decay; if it is already old (a replayed growth) it settles into its age once open */
+function shownAge() {
+  const a = rawAge();
+  return a >= 1 ? 1 : lerp(Math.min(a, AGE.ageing), a, smooth((state.t - PH.breathe) / 3));
+}
+const SETTLED = 26;                                       // a time at which growth, ageing blend and the last poem line are all complete
+function elapsedText() {
+  const s = rawAge() * state.life;
+  return s < 60 ? Math.floor(s) + 's' : s < 3600 ? Math.floor(s / 60) + 'min' : Math.floor(s / 3600) + 'h';
+}
 const sortKeys = new Float64Array(80000), idxArr = new Uint32Array(80000), alphaOf = new Float32Array(80000);
 let cellOwner = new Int32Array(1);
 const colCache = new Map();
@@ -638,7 +714,7 @@ function layoutPoem() {
   });
 }
 function updatePoem(t) {
-  for (const p of poemLive) { const on = t >= +p.dataset.at; if (on !== p.classList.contains('on')) p.classList.toggle('on', on); }
+  for (const p of poemLive) { const on = t >= +p.dataset.at && shownAge() < .96; if (on !== p.classList.contains('on')) p.classList.toggle('on', on); }
 }
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
 function rebuild(restart = true) {
@@ -662,19 +738,24 @@ function rebuild(restart = true) {
       state.flowers[i].age0 = age;
     }
   }
-  if (restart) { state.t = 0; poemEl.classList.remove('instant'); }
+  if (restart) { state.t = 0; if (!state.server || shortLife()) state.lived = 0; poemEl.classList.remove('instant'); }
   state.gardenStart = 0;
-  if (reduced) state.t = 22;
+  if (reduced) state.t = SETTLED;
   layoutPoem();
   document.getElementById('fog').classList.toggle('deep', state.garden);
 }
 
 function draw(now) {
   requestAnimationFrame(draw);
-  const dt = Math.min(.05, (now - (draw.last || now)) / 1000); draw.last = now;
+  // not clamped: a flower keeps living while its tab is hidden. Age uses the wall clock, which also counts a sleeping laptop.
+  const dt = Math.max(0, (now - (draw.last || now)) / 1000); draw.last = now;
+  const wall = Date.now(), lived = Math.max(0, (wall - (draw.wall || wall)) / 1000); draw.wall = wall;
   state.t += dt * state.speed;
+  if (!state.waiting) state.lived += lived * (shortLife() ? state.speed : 1);
   if (state.waiting && state.t > 1.1) state.t = 1.1;      // while the AI is thinking, the seed waits just before the stem starts
   updatePoem(state.t);
+  const age = state.garden ? 0 : shownAge();                // the demo garden does not age yet
+  mistEl.classList.toggle('on', age >= 1 && !state.waiting);
   const { W, H, DPR } = state;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -695,7 +776,8 @@ function draw(now) {
     const t = state.garden ? Math.max(0, state.t * .15 + f.age0) : state.t;   // garden flowers drift slowly through life
     const tt = state.garden ? Math.min(t, 30) : state.t;
     buf.n = 0;
-    f.step(tt, 0, buf, DPR);
+    f.life = state.life;
+    f.step(tt, 0, buf, DPR, age);
     const n = buf.n; total += n;
     // depth sort (painter's algorithm) with an index sort on typed array
     const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 131072) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 131072;
@@ -735,7 +817,7 @@ function draw(now) {
         ctx.fillRect((gx - 1) * CELL, (gy - 1) * CELL, PXS, PXS);
       }
       // rising motes
-      const a0 = smooth((tt - 5) / 5);
+      const a0 = smooth((tt - 5) / 5) * (1 - smooth((age - AGE.dissolve) / (1 - AGE.dissolve)));
       if (a0 > 0) for (const m of f.dust) {
         const life = (state.t * m.sp + m.ph) % 1;
         const y = f.baseY - m.y - life * 70 * f.scaleK, x = f.x + m.x + Math.sin(state.t * .3 + m.ph * 9) * 4;
@@ -760,12 +842,16 @@ function draw(now) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
   // phase + audio cues (single-flower mode)
-  const phase = state.garden ? 'a garden of many seasons' : f0phase();
-  if (phase !== state.lastPhase) { state.lastPhase = phase; document.getElementById('phase').textContent = state.status || (phase + ' · ' + total.toLocaleString() + ' pixels'); if (!state.garden && !state.waiting) chime(phase); }
+  const grown = !state.garden && !state.waiting && (state.t >= PH.breathe + 1 || age >= 1);
+  const phase = state.garden ? 'a garden of many seasons' : grown ? lifeStage(age) : f0phase();
+  const changed = phase !== state.lastPhase;
   draw.frames = (draw.frames || 0) + 1;
-  if (draw.frames % 30 === 0) document.getElementById('phase').textContent = state.status || (phase + ' · ' + total.toLocaleString() + ' pixels');
-  window.__bloom = { particles: total, t: state.t, phase };
+  if (changed || draw.frames % 30 === 0) phaseEl.textContent = state.status || (!grown ? phase + ' · ' + total.toLocaleString() + ' pixels' : age >= 1 ? phase : phase + ' · ' + elapsedText());
+  if (changed) { state.lastPhase = phase; if (!state.garden && !state.waiting) chime(phase); }
+  const say = state.status || phase; if (say !== draw.said) { draw.said = say; liveEl.textContent = say; }   // announce stages, not every tick
+  window.__bloom = { particles: total, t: state.t, phase, age };
 }
+const phaseEl = document.getElementById('phase'), liveEl = document.getElementById('phase-live'), mistEl = document.getElementById('mist');
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
 
 /* ═══════════════ sound — soft pentatonic chimes on phase changes (opt-in) ═══════════════ */
@@ -784,7 +870,7 @@ const emWrap = document.getElementById('emotions');
 Object.keys(EMOTIONS).forEach(k => {
   const b = document.createElement('button'); b.textContent = k; b.dataset.k = k; b.setAttribute('aria-pressed', k === state.emotion);
   b.style.borderColor = EMOTIONS[k].primary + '99';
-  b.onclick = () => { state.spec = null; state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
+  b.onclick = () => { state.spec = null; state.server = null; state.emotion = k; [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k)); rebuild(true); };
   emWrap.appendChild(b);
 });
 document.getElementById('intensity').oninput = e => { state.intensity = e.target.value / 100; if (state.spec) state.spec = { ...state.spec, flower: { ...state.spec.flower, intensity: state.intensity } }; const keep = state.t; rebuild(false); state.t = keep; };
@@ -814,7 +900,7 @@ if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-press
    replaces the current flower and replays the growth from the seed. Returns {spec, warnings}. */
 function plant(input, opts = {}) {
   const r = resolveSpec(input, { legibility: true });
-  state.spec = r.spec;
+  state.spec = r.spec; state.server = null;
   state.intensity = r.spec.flower.intensity;
   document.getElementById('intensity').value = Math.round(state.intensity * 100);
   [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', 'false'));
@@ -873,15 +959,21 @@ function beginWaiting(status) {
   state.t = 0;
 }
 function endWaiting() { state.waiting = false; state.status = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; state.lastPhase = ''; }
-function showFlower(data) {
+function showFlower(data, fresh) {
   endWaiting();
   const r = plant(data.spec, { restart: false });                       // carry on from the seed, now as the real flower
-  state.t = SEED_HOLD;
+  state.server = data;
+  state.life = LIFE_OVERRIDE || (data.max_age_hours || 24) * 3600;
+  state.lived = Math.max(0, data.age_hours || 0) * 3600;
+  // just planted (or reopened within moments): grow from the seed. Otherwise it is already in bloom, at its real age, poem and all.
+  const reopened = !fresh && state.lived > PH.breathe;
+  state.t = reopened || reduced ? SETTLED : fresh ? SEED_HOLD : Math.max(SEED_HOLD, state.lived);
+  poemEl.classList.toggle('instant', reopened);
   if (r.warnings.length) console.info('[bloom] spec adjusted:', r.warnings);
   try { const p = new URLSearchParams(location.search); p.set('flower', data.id); history.replaceState(null, '', location.pathname + '?' + p.toString()); } catch (e) { /* file:// or sandboxed */ }
 }
 function failWaiting(message) {
-  endWaiting(); state.spec = null; rebuild(true);
+  endWaiting(); state.spec = null; state.life = LIFE_OVERRIDE || 86400; rebuild(true);
   feelNote.textContent = message;
 }
 async function callApi(path, options, status) {
@@ -901,7 +993,7 @@ async function growFromFeeling(text) {
   beginWaiting('reading your words…');
   try {
     showFlower(await callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) }));
+      body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) }), true);
   } catch (e) {
     failWaiting(e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?');
   }
@@ -909,13 +1001,24 @@ async function growFromFeeling(text) {
 async function growFromId(id) {
   if (state.waiting) return;
   beginWaiting('finding your flower…');
-  try { showFlower(await callApi('/api/flowers/' + encodeURIComponent(id), { method: 'GET' })); }
+  try { showFlower(await callApi('/api/flowers/' + encodeURIComponent(id), { method: 'GET' }), false); }
   catch (e) { failWaiting('could not find that flower (' + e.message + ').'); }
 }
 feelForm.onsubmit = e => { e.preventDefault(); growFromFeeling(feelText.value); };
 feelText.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); growFromFeeling(feelText.value); } };
 window.Bloom.growFromFeeling = growFromFeeling;
 window.Bloom.api = API;
+/* ?age=0.75 holds the flower at one moment of its life; the ?dev=1 slider does the same live */
+function lockAge(a) { state.ageLock = a; if (a !== null) { state.t = Math.max(state.t, SETTLED); poemEl.classList.add('instant'); } }
+if (q.get('age') !== null && q.get('age') !== '' && isFinite(+q.get('age'))) lockAge(clamp(+q.get('age')));
+if (q.get('dev') === '1') {
+  const sl = document.getElementById('dev-age'), lab = document.getElementById('dev-age-label');
+  const show = () => { lab.textContent = state.ageLock === null ? 'live' : state.ageLock.toFixed(2) + ' ' + lifeStage(state.ageLock); };
+  if (state.ageLock !== null) sl.value = state.ageLock * 1000;
+  sl.oninput = () => { lockAge(sl.value / 1000); show(); };
+  document.getElementById('dev-age-live').onclick = () => { lockAge(null); show(); };
+  show();
+}
 if (q.get('t')) { state.t = +q.get('t'); poemEl.classList.add('instant'); updatePoem(state.t); }
 requestAnimationFrame(draw);
 if (q.get('flower')) growFromId(q.get('flower'));

@@ -82,23 +82,15 @@
   #whisper { position: fixed; z-index: 4; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: min(320px, calc(100vw - 32px)); text-align: center; font-style: italic; font-size: clamp(1.02rem, 1.4vw, 1.25rem); line-height: 1.5;
              text-shadow: 0 0 22px rgba(240,226,210,.95), 0 0 7px rgba(240,226,210,.95), 0 0 3px rgba(240,226,210,.8); opacity: 0; transition: opacity .7s var(--ease); }
   #whisper.on { opacity: .95; }
-  /* the voice: one button to speak a feeling into the garden */
-  #feel { display: flex; flex-direction: column; gap: 12px; }
-  #heard { font-style: italic; font-size: var(--t-m); line-height: 1.5; max-height: 9em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; overflow-wrap: anywhere;
-           text-shadow: 0 0 18px rgba(240,226,210,.95), 0 0 6px rgba(240,226,210,.9); }
-  #heard:empty, #retry[hidden] { display: none; }
-  #voice { display: flex; align-items: center; gap: 14px; }
-  #mic { position: relative; flex: none; width: 64px; height: 64px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.34); }
-  #mic svg { width: 24px; height: 24px; }
-  #mic::before { content: ''; position: absolute; inset: -1px; border-radius: 50%; border: 1px solid var(--ink); opacity: 0; pointer-events: none; }
-  #mic[data-mode="listening"] { background: var(--ink); color: #F5E6D3; border-color: var(--ink); }
-  #mic[data-mode="listening"]::before { animation: breathe 2.6s ease-out infinite; }
-  #mic[disabled] { opacity: .5; cursor: progress; }
-  @keyframes breathe { from { opacity: .5; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
-  @media (prefers-reduced-motion: reduce) { #mic[data-mode="listening"]::before { animation: none; opacity: .5; transform: scale(1.12); } }
-  #mic-label { font-style: italic; font-size: var(--t-m); line-height: 1.35; text-shadow: 0 0 14px rgba(240,226,210,.95); }
+  /* the feeling box: the one place a person writes */
+  #feel { display: flex; flex-direction: column; gap: 8px; }
+  #feel textarea { width: 100%; resize: vertical; min-height: 76px; font: italic var(--t-m)/1.5 inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.22);
+                   border: 1px solid rgba(107,93,82,.28); border-radius: 16px; padding: 10px 14px; outline: none; transition: background .3s var(--ease), border-color .3s; }
+  #feel textarea::placeholder { color: rgba(107,93,82,.5); }
+  #feel textarea:focus { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.55); }
   #feel .row { align-items: center; }
   #feel-note { overflow-wrap: anywhere; font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
+  #feel-go[disabled] { opacity: .55; cursor: progress; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #ctl-body { display: none; flex-direction: column; gap: var(--sp-2); }
   #ctl-toggle { display: none; align-self: flex-start; }
@@ -132,14 +124,11 @@
   <div id="title">a flower made of pixels</div>
   <div id="phase" aria-hidden="true"></div>
   <div id="phase-live" class="sr" aria-live="polite"></div>
-  <div id="feel">
-    <div id="heard" aria-label="What was heard"></div>
-    <div id="voice">
-      <button type="button" id="mic" data-mode="idle" aria-describedby="mic-label" aria-label="Speak how you are feeling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
-      <span id="mic-label" role="status">how are you feeling? tap and say it</span>
-    </div>
-    <div class="row"><button type="button" id="retry" hidden>Try again</button><button type="button" id="nav">Garden</button><button type="button" id="share" hidden>Share</button><span id="feel-note" role="status"></span></div>
-  </div>
+  <form id="feel" autocomplete="off">
+    <label class="sr" for="feel-text">How are you feeling?</label>
+    <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
+    <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><button type="button" id="share" hidden>Share</button><span id="feel-note" role="status"></span></div>
+  </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
   <div id="ctl-body">
   <div class="row" id="emotions" role="group" aria-label="Emotion"></div>
@@ -764,7 +753,7 @@ function placeGarden(ids, slots, kept = {}) {
   }
   return out;
 }
-const gardenLeft = W => W > 900 ? 380 : W * .02;           // leaves room for the voice button on wide screens
+const gardenLeft = W => W > 900 ? 420 : W * .02;           // leaves room for the feeling box on wide screens
 const gardenSlots = W => W <= 900 ? clamp(Math.round(W / 95), 4, 6) : clamp(Math.round((W - gardenLeft(W)) / 125), 5, 9);
 const itemLived = it => Math.max(0, it.data.age_hours || 0) * 3600 + (Date.now() - it.at) / 1000;
 const itemLife = it => lifeParam > 0 ? lifeParam : (it.data.max_age_hours || 24) * 3600;
@@ -1065,7 +1054,7 @@ if (q.get('dev') === '1') {
    While the request is in flight the seed waits just before the stem begins (the sprout does not depend on the spec),
    then the growth carries on from exactly there. The manual buttons keep working alongside. */
 const API = (q.get('api') || window.BLOOM_API_URL || 'https://bloom-backend-s4r8.onrender.com').replace(/\/$/, '');
-const feelNote = document.getElementById('feel-note'), micBtn = document.getElementById('mic'), micLabel = document.getElementById('mic-label'), heardEl = document.getElementById('heard'), retryBtn = document.getElementById('retry');
+const feelForm = document.getElementById('feel'), feelText = document.getElementById('feel-text'), feelGo = document.getElementById('feel-go'), feelNote = document.getElementById('feel-note');
 const SEED_HOLD = 1.1;
 function sessionId() {
   try { let id = localStorage.getItem('bloom.session'); if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); localStorage.setItem('bloom.session', id); } return id; } catch (e) { return null; }
@@ -1137,11 +1126,11 @@ function openFromGarden(it) {
 }
 navBtn.onclick = () => { if (state.garden) leaveGarden(); else enterGarden(true); };
 function beginWaiting(status) {
-  state.waiting = true; state.status = status; updateNav(); setVoice('busy'); feelNote.textContent = '';
+  state.waiting = true; state.status = status; updateNav(); feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = '';
   plant(presetToSpec('serenity', 0.6, 4242), { restart: true });        // a neutral seed; only its first second is ever seen
   state.t = 0;
 }
-function endWaiting() { state.waiting = false; state.status = ''; setVoice('idle'); state.lastPhase = ''; updateNav(); }
+function endWaiting() { state.waiting = false; state.status = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; state.lastPhase = ''; updateNav(); }
 function showFlower(data, fresh) {
   endWaiting();
   const r = plant(data.spec, { restart: false });                       // carry on from the seed, now as the real flower
@@ -1172,25 +1161,24 @@ async function callApi(path, options, status) {
 }
 const plantRequest = text => callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) });
-const plantError = e => e.name === 'AbortError' ? 'that took too long. try again?' : 'the garden could not grow that one (' + e.message + '). try again?';
+const plantError = e => e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?';
 async function growFromFeeling(text) {
   text = (text || '').trim();
   if (!text || state.waiting || state.planting) return;
   if (state.garden) return plantInGarden(text);
   state.from = '';
   beginWaiting('reading your words…');
-  try { showFlower(await plantRequest(text), true); } catch (e) { failWaiting(plantError(e)); offerRetry(text); }
+  try { showFlower(await plantRequest(text), true); } catch (e) { failWaiting(plantError(e)); }
 }
 /* planted from inside the garden: it comes up among the others, and if the garden is full it takes the oldest one's place on screen */
 async function plantInGarden(text) {
   garden.visit++;                                                               // a list still on its way must not replace what we plant
   const settled = garden.items.length > 0;
-  state.planting = true; state.status = 'reading your words…'; setVoice('busy'); feelNote.textContent = ''; updateNav();
-  let made = null, error = null;
-  try { made = await plantRequest(text); } catch (e) { error = e; }
-  state.planting = false; state.status = ''; state.lastPhase = ''; setVoice('idle'); updateNav();
+  state.planting = true; state.status = 'reading your words…'; feelGo.disabled = true; feelGo.textContent = 'Growing…'; feelNote.textContent = ''; updateNav();
+  let made = null;
+  try { made = await plantRequest(text); feelText.value = ''; } catch (e) { feelNote.textContent = plantError(e); }
+  state.planting = false; state.status = ''; state.lastPhase = ''; feelGo.disabled = false; feelGo.textContent = 'Grow it'; updateNav();
   if (!settled) await enterGarden(false);
-  if (error) { feelNote.textContent = plantError(error); offerRetry(text); }
   if (!made) return;
   const it = gardenItem({ ...made, age_hours: 0 });
   garden.items = [it, ...garden.items.filter(o => o.data.id !== made.id)];
@@ -1202,91 +1190,8 @@ async function growFromId(id) {
   try { showFlower(await callApi('/api/flowers/' + encodeURIComponent(id), { method: 'GET' }), false); }
   catch (e) { failWaiting('could not find that flower (' + e.message + ').'); }
 }
-/* ═══════════════ the voice ═══════════════
-   Tap, speak, and stop: a pause ends it (so does a second tap), the words are shown for a moment so a misheard sentence can be
-   let go, and then they are planted. Recognition is the browser's own (Web Speech API); the page never records or stores audio. */
-const Recogniser = window.SpeechRecognition || window.webkitSpeechRecognition;
-const PAUSE_MS = 2600, FIRST_WORD_MS = 9000, SPEAK_MAX_MS = 60000, REVIEW_MS = 2600;
-const voice = { mode: 'idle', rec: null, words: '', timer: 0, limit: 0, error: '' };
-const LABELS = { idle: 'how are you feeling? tap and say it', listening: 'listening… tap when you are done', review: 'did I hear you? tap to start over', busy: 'growing…' };
-const MIC_NAMES = { idle: 'Speak how you are feeling', listening: 'Finish speaking', review: 'Discard this and start over', busy: 'Growing your flower' };
-const VOICE_ERRORS = {
-  'not-allowed': 'the microphone is blocked. allow it for this page in your browser, then tap again.',
-  'service-not-allowed': 'this browser does not allow speech recognition here. try Chrome, Edge or Safari.',
-  'audio-capture': 'I could not find a microphone.', 'network': 'I could not reach the speech service. try again?',
-  'language-not-supported': 'your browser cannot listen in this language.'
-};
-function setVoice(mode) {
-  voice.mode = mode; micBtn.dataset.mode = mode; micBtn.disabled = mode === 'busy';
-  micLabel.textContent = LABELS[mode]; micBtn.setAttribute('aria-label', MIC_NAMES[mode]);
-  if (mode === 'idle') heardEl.textContent = '';
-  if (mode !== 'idle') retryBtn.hidden = true;
-}
-function showHeard(text) { const d = document.createElement('div'); d.textContent = text; heardEl.replaceChildren(d); }
-/* Android repeats the whole sentence so far in each new result instead of only the new words: keep the longer one, never both */
-function joinHeard(parts) {
-  let out = [];
-  for (const raw of parts) {
-    const p = String(raw).trim(); if (!p) continue;
-    const last = out[out.length - 1];
-    if (last && p.toLowerCase().startsWith(last.toLowerCase())) out[out.length - 1] = p; else out.push(p);
-  }
-  return out.join(' ').replace(/\s+/g, ' ');
-}
-/* the server takes 500 characters; end on a whole word */
-const fitWords = t => t.length <= 500 ? t : t.slice(0, 500).replace(/\s+\S*$/, '');
-function listen() {
-  if (!Recogniser) { feelNote.textContent = 'this browser cannot listen. try Chrome, Edge or Safari.'; return; }
-  const rec = new Recogniser();
-  Object.assign(voice, { rec, words: '', error: '' });
-  rec.lang = navigator.language || 'en-US'; rec.continuous = true; rec.interimResults = true;
-  const stopIn = ms => { clearTimeout(voice.timer); voice.timer = setTimeout(() => finishListening(), ms); };
-  rec.onresult = e => {
-    if (voice.rec !== rec) return;
-    voice.words = joinHeard(Array.from(e.results, x => x[0].transcript));
-    showHeard(voice.words);
-    if (voice.mode !== 'listening') return;
-    if (voice.words.length >= 500) finishListening(); else stopIn(PAUSE_MS);
-  };
-  rec.onerror = e => { if (voice.rec === rec) voice.error = e.error; };
-  rec.onend = () => { if (voice.rec === rec) heardAll(); };
-  try { rec.start(); } catch (e) { voice.rec = null; feelNote.textContent = VOICE_ERRORS['service-not-allowed']; return; }
-  feelNote.textContent = ''; heardEl.textContent = ''; setVoice('listening');
-  rec.onstart = () => { if (voice.rec === rec && !voice.words) stopIn(FIRST_WORD_MS); };          // not before the permission prompt is answered
-  voice.limit = setTimeout(() => finishListening(), SPEAK_MAX_MS);
-}
-function finishListening() {
-  clearTimeout(voice.timer); clearTimeout(voice.limit);
-  const rec = voice.rec; if (!rec) return;
-  rec.stop();                                                                   // the last words may still arrive; onend follows
-  voice.timer = setTimeout(() => { if (voice.rec === rec) { heardAll(); rec.abort(); } }, 3000);      // some browsers never send onend
-}
-function heardAll() {
-  clearTimeout(voice.timer); clearTimeout(voice.limit); voice.rec = null;
-  const words = fitWords(voice.words), blocked = VOICE_ERRORS[voice.error];
-  if (!words) { setVoice('idle'); feelNote.textContent = blocked || (voice.error === 'aborted' ? '' : 'I did not hear anything. try again?'); return; }
-  showHeard(words); setVoice('review');
-  const plantIt = () => {
-    if (state.waiting || state.planting) { voice.timer = setTimeout(plantIt, 400); return; }       // another flower is just being opened
-    growFromFeeling(words);
-  };
-  voice.timer = setTimeout(plantIt, REVIEW_MS);
-}
-function discardVoice() {
-  clearTimeout(voice.timer); clearTimeout(voice.limit);
-  const rec = voice.rec; voice.rec = null; if (rec) rec.abort();
-  if (voice.mode === 'listening' || voice.mode === 'review') setVoice('idle');
-}
-micBtn.onclick = () => {
-  if (voice.mode === 'idle') listen();
-  else if (voice.mode === 'listening') finishListening();
-  else if (voice.mode === 'review') { discardVoice(); listen(); }
-};
-addEventListener('keydown', e => { if (e.key === 'Escape') discardVoice(); });
-/* when planting fails the words are kept, so nobody has to say it twice */
-let lastWords = '';
-function offerRetry(words) { lastWords = words; retryBtn.hidden = false; }
-retryBtn.onclick = () => { retryBtn.hidden = true; growFromFeeling(lastWords); };
+feelForm.onsubmit = e => { e.preventDefault(); growFromFeeling(feelText.value); };
+feelText.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); growFromFeeling(feelText.value); } };
 window.Bloom.growFromFeeling = growFromFeeling;
 window.Bloom.api = API;
 /* ?age=0.75 holds the flower at one moment of its life; the ?dev=1 slider does the same live */
@@ -1305,7 +1210,7 @@ requestAnimationFrame(draw);
 state.from = q.get('from') || ''; updateNav();
 if (q.get('flower')) growFromId(q.get('flower'));
 else if (state.garden) enterGarden(false);
-else if (q.get('feel')) growFromFeeling(q.get('feel'));
+else if (q.get('feel')) { feelText.value = q.get('feel'); growFromFeeling(q.get('feel')); }
 /* the browser's Back and Forward buttons move between the garden and its flowers */
 addEventListener('popstate', () => {
   if (state.waiting || state.planting) return;

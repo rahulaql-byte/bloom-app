@@ -69,6 +69,7 @@
         opacity: 0; filter: blur(9px); transform: translate(var(--tx, 0), calc(-50% + 9px));
         transition: opacity 2.6s var(--ease), filter 2.6s var(--ease), transform 3.4s var(--ease); }
   #poem.instant .pl { transition: none; }
+  #poem.leaving .pl { transition-duration: .8s; }
   .pl.on { opacity: .93; filter: blur(0); transform: translate(var(--tx, 0), -50%); }
   .pl.r { text-align: right; --tx: -100%; }
   .pl.l { text-align: left; }
@@ -102,6 +103,8 @@
   #ctl-toggle { display: none; align-self: flex-start; }
   body.dev #ctl-body { display: flex; }
   @media (max-width: 600px) {
+
+    #feel .row button { padding: 7px 11px; }
     #panel { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; max-width: none; gap: var(--sp-1); }
     body.dev #ctl-toggle { display: inline-block; }
     body.dev #ctl-body { display: none; background: rgba(var(--haze),.82); padding: var(--sp-2); border-radius: 20px; }
@@ -133,7 +136,7 @@
   <form id="feel" autocomplete="off">
     <label class="sr" for="feel-text">How are you feeling?</label>
     <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
-    <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><button type="button" id="share" hidden>Share</button><span id="feel-note" role="status"></span></div>
+    <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><button type="button" id="share" hidden>Share</button><button type="button" id="keep" title="Save this flower and its poem as an image" hidden>Keep</button><button type="button" id="snd" aria-pressed="false" aria-label="Sound" title="Soft wind, and a note for each line of the poem"><span aria-hidden="true">&#9834;</span></button><span id="feel-note" role="status"></span></div>
   </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
   <div id="ctl-body">
@@ -144,7 +147,6 @@
     <button id="regrow">Grow again</button>
     <button id="mode-glyph" aria-pressed="false">Glyphs</button>
     <button id="mode-poem" aria-pressed="true">Poem</button>
-    <button id="snd" aria-pressed="false">Sound off</button>
   </div>
   </div>
 </div>
@@ -652,7 +654,8 @@ class Flower {
 function bloomG(bp) { return smooth(bp / (PH.bloom[1] - PH.bloom[0])); }
 
 /* ═══════════════ renderer / app state ═══════════════ */
-const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d', { alpha: true });
+const canvas = document.getElementById('stage'), screen = canvas.getContext('2d', { alpha: true });
+let ctx = screen;                                       // the keepsake borrows the brush for a moment
 const grain = document.getElementById('grain'), gctx = grain.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const state = { cell: 6, showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
@@ -911,7 +914,13 @@ function poemLines() {
   return l.map(x => String(x).trim()).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
 }
 function layoutPoem() {
-  poemEl.textContent = ''; poemLive = [];
+  if (state.garden && poemLive.length && !reduced) {                            // walking away: the lines fade rather than vanish
+    poemEl.classList.remove('instant'); poemEl.classList.add('leaving');
+    for (const p of poemLive) p.classList.remove('on');
+    poemLive = []; setTimeout(() => { if (state.garden) poemEl.textContent = ''; }, 850);
+    return;
+  }
+  poemEl.classList.remove('leaving'); poemEl.textContent = ''; poemLive = [];
   const f = state.flowers[0];
   if (state.garden || !state.showPoem || !f) return;
   const lines = poemLines(); if (!lines.length) return;
@@ -944,7 +953,13 @@ function layoutPoem() {
   });
 }
 function updatePoem(t) {
-  for (const p of poemLive) { const on = t >= +p.dataset.at && shownAge() < .96; if (on !== p.classList.contains('on')) p.classList.toggle('on', on); }
+  let together = 0;
+  poemLive.forEach((p, i) => {
+    const on = t >= +p.dataset.at && shownAge() < .96 && !walk;                 // no words until we have arrived
+    if (on === p.classList.contains('on')) return;
+    p.classList.toggle('on', on);
+    if (on && singOnce(i)) sing(i, together++ * .5);
+  });
 }
 /* ═══════════════ the garden ═══════════════
    Each item is an API record ({id, spec, age_hours, max_age_hours, ...}); the demo garden is made of the same records, so there is one path.
@@ -980,7 +995,37 @@ function demoRecords() {
     spec: { ...presetToSpec(em, [.4, .75, .55, .6, .9, .3, .7, .5][i % 8], 100 + i * 37), poem: { lines: SAMPLE_POEMS[em] || [] } } }));
 }
 const specFor = (emotion, intensity, seed) => resolveSpec(presetToSpec(emotion, intensity, seed)).spec;
+/* ═══════════════ walking between a flower and the garden ═══════════════
+   One camera for both ways: p runs from 0 (close to one flower) to 1 (the whole garden). It moves positions, never the finished picture,
+   so squares stay on the grid and stay sharp. hero: the full flower; target: the same flower as it stands in the garden, if it is there. */
+let walk = null;
+const WALK_SECONDS = 2.6;
+function startWalk(to, from, hero, target, garden, age) {
+  if (reduced || !hero) return;
+  const scene = garden.map(f => f === target ? hero : f); if (!target) scene.push(hero);
+  walk = { to, p: from, hold: false, hero, target, scene, age };
+  gardenEl.inert = true;
+}
+function endWalk() { if (walk) { walk = null; gardenEl.inert = false; } }
+function tendWalk(dt) {
+  if (!walk || walk.hold) return;
+  const step = Math.min(dt, .05) / WALK_SECONDS;                                // building a garden can cost a long frame; do not jump because of it
+  walk.p = clamp(walk.p + (walk.to ? step : -step));
+  if (walk.p === walk.to) endWalk();
+}
+/* where the camera puts flower f: its foot (ox, oy) lands on (x, y), its size is times s, its strength times a */
+function viewOf(f) {
+  const { hero, target } = walk, e = smooth(walk.p), ax = target ? target.x : hero.x, ay = target ? target.baseY : hero.baseY;
+  const cx = lerp(hero.x, ax, e), cy = lerp(hero.baseY, ay, e), size = target ? target.tipY / hero.tipY : .75;
+  if (f === hero) return { ox: hero.x, oy: hero.baseY, x: cx, y: cy, s: Math.pow(size, e), a: target ? lerp(1, lerp(.6, 1, target.near), e) : 1 - smooth(e / .6) };
+  const z = lerp(Math.max(1.6, 1 / size), 1, e);                                // the others come in from beyond the edges
+  return { ox: f.x, oy: f.baseY, x: cx + (f.x - ax) * z, y: cy + (f.baseY - ay) * z, s: Math.min(z, 1.2), a: smooth((e - .12) / .7) };
+}
+function moveFlower(v, n) { const d = buf.d; for (let i = 0, e = n * 7; i < e; i += 7) { d[i] = v.x + (d[i] - v.ox) * v.s; d[i + 1] = v.y + (d[i + 1] - v.oy) * v.s; } }
+const inGardenById = id => id ? state.flowers.find(f => f.item && f.item.data.id === id) || null : null;
+
 function rebuild(restart = true) {
+  endWalk();
   const { W, H } = state;
   const baseY = isMobile() ? H - 164 : H - Math.max(8, H * .02);
   const density = isMobile() ? .6 : 1;
@@ -1018,18 +1063,19 @@ function draw(now) {
   if (!state.waiting) state.lived += lived * (shortLife() ? state.speed : 1);
   if (state.waiting && state.t > 1.1) state.t = 1.1;      // while the AI is thinking, the seed waits just before the stem starts
   updatePoem(state.t);
-  tendTouch(dt);
+  tendTouch(dt); tendWalk(dt);
   const single = state.garden ? 0 : shownAge();
   mistEl.classList.toggle('on', single >= 1 && !state.waiting);
   if (state.garden) tendGarden(dt);
   if (shareEl.hidden === canShare()) shareEl.hidden = !shareEl.hidden;
+  if (keepEl.hidden === canKeep()) keepEl.hidden = !keepEl.hidden;
   const { W, H, DPR } = state;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   // fog: stems dissolve into mist instead of ending on a hard line
-  const inGarden = state.garden;
-  const fogTop = H * (inGarden ? .58 : .7), fogSpan = H - fogTop;
-  const fogK = inGarden ? .82 : .65;
+  const gk = walk ? smooth(walk.p) : state.garden ? 1 : 0;                      // how much of a garden this is
+  const fogTop = H * lerp(.7, .58, gk), fogSpan = H - fogTop;
+  const fogK = lerp(.65, .82, gk);
   const fogA = y => 1 - fogK * smooth((y - fogTop) / fogSpan);
   // the pixel grid: whole device pixels, so squares stay crisp at any display scaling; ?px= changes it.
   // CELL is that rounded size back in CSS px, so particles are binned on the same grid they are drawn on.
@@ -1037,13 +1083,15 @@ function draw(now) {
 
   let total = 0;
   const fl = state.flowers, chosen = garden.chosen && garden.chosen.f;
-  for (const f of chosen && state.garden ? [...fl.filter(o => o !== chosen), chosen] : fl) {        // the chosen one comes to the front
+  for (const f of walk ? walk.scene : chosen && state.garden ? [...fl.filter(o => o !== chosen), chosen] : fl) {        // the chosen one comes to the front
     const it = f.item;                                        // set for garden flowers only
-    const tt = it ? itemClock(it) : state.t, age = it ? itemAge(it) : single;
+    const tt = it ? itemClock(it) : state.t, age = it ? itemAge(it) : state.garden ? walk.age : single, view = walk && viewOf(f);
+    if (view && view.a < .03) continue;
     buf.n = 0;
     f.life = it ? it.life : state.life;
     f.step(tt, 0, buf, DPR, age);
     const n = buf.n; total += n;
+    if (view) moveFlower(view, n);
     bendFlower(n);
     if (state.glyph) {
       // depth sort (painter's algorithm) with an index sort on typed array
@@ -1057,18 +1105,19 @@ function draw(now) {
         ctx.fillText(ch, d[i], d[i + 1]);
       }
     } else {
-      const far = it ? lerp(.6, 1, f.near) * (1 - .62 * it.dim) * it.shown : 1;     // further back is fainter; the others step back when one is chosen
+      const far = it ? lerp(.6, 1, f.near) * (1 - .62 * it.dim) * it.shown * (view ? view.a : 1) : view ? view.a : 1;     // further back is fainter; the others step back when one is chosen
       const gw = Math.ceil(W / CELL) + 4, gh = Math.ceil(H / CELL) + 4;
       // Draw on integer device pixels so fractional DPR (e.g. Windows 125%/150%) never blurs square edges.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
       const gapD = Math.max(1, Math.round(DPR)), pxsD = Math.max(1, cellD - gapD);
-      const taken = paintCells(f, n, { gw, gh, CELL, cellD, pxsD, fogA, far, whole: age < AGE.dissolve, overlap: !!it });
+      const taken = paintCells(f, n, { gw, gh, CELL, cellD, pxsD, fogA, far, whole: age < AGE.dissolve, overlap: !!it || !!walk });
       // rising motes
       const a0 = smooth((tt - 5) / 5) * (1 - smooth((age - AGE.dissolve) / (1 - AGE.dissolve)));
       if (a0 > 0) for (const m of f.dust) {
         const life = (state.t * m.sp + m.ph) % 1;
-        const y = f.baseY - m.y - life * 70 * f.scaleK, x = f.x + m.x + Math.sin(state.t * .3 + m.ph * 9) * 4;
+        let y = f.baseY - m.y - life * 70 * f.scaleK, x = f.x + m.x + Math.sin(state.t * .3 + m.ph * 9) * 4;
+        if (view) { x = view.x + (x - view.ox) * view.s; y = view.y + (y - view.oy) * view.s; }
         const a = Math.sin(life * Math.PI) * m.a * a0 * fogA(y) * far;
         if (a < .03) continue;
         const u = liftFor(m.c[0] * .3 + m.c[1] * .59 + m.c[2] * .11);
@@ -1095,7 +1144,7 @@ function draw(now) {
       const cx = ((b * .21 + state.t * (.004 + b * .0013)) % 1.3 - .15) * W, cy = H - 20 - (b % 3) * H * .045, rx = W * (.28 + (b % 2) * .12), ry = H * .07;
       ctx.setTransform(DPR * rx / ry, 0, 0, DPR, cx * DPR, cy * DPR);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
-      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(${sky.haze},${((inGarden ? .5 : .38) * Math.pow(1 - u, 2)).toFixed(4)})`); }
+      for (let k = 0; k <= 8; k++) { const u = k / 8; g.addColorStop(u, `rgba(${sky.haze},${(lerp(.38, .5, gk) * Math.pow(1 - u, 2)).toFixed(4)})`); }
       ctx.fillStyle = g; ctx.fillRect(-ry, -ry, ry * 2, ry * 2);
     }
     ctx.restore();
@@ -1107,11 +1156,11 @@ function draw(now) {
   const changed = phase !== state.lastPhase;
   draw.frames = (draw.frames || 0) + 1;
   if (changed || draw.frames % 30 === 0) phaseEl.textContent = state.status || (!isDev ? '' : !grown ? phase + ' · ' + total.toLocaleString() + ' pixels' : single >= 1 ? phase : phase + ' · ' + elapsedText());
-  if (changed) { state.lastPhase = phase; if (!state.garden && !state.waiting) chime(phase); }
+  if (changed) { state.lastPhase = phase; }
   const say = state.status || phase; if (say !== draw.said) { draw.said = say; liveEl.textContent = say; }   // announce stages, not every tick
   window.__bloom = { particles: total, t: state.t, phase, age: single, flowers: fl.length };
 }
-const phaseEl = document.getElementById('phase'), liveEl = document.getElementById('phase-live'), mistEl = document.getElementById('mist'), shareEl = document.getElementById('share');
+const phaseEl = document.getElementById('phase'), liveEl = document.getElementById('phase-live'), mistEl = document.getElementById('mist'), shareEl = document.getElementById('share'), keepEl = document.getElementById('keep');
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
 
 const gardenEl = document.getElementById('garden'), whisperEl = document.getElementById('whisper');
@@ -1163,16 +1212,88 @@ function tendGarden(dt) {
   }
 }
 
-/* ═══════════════ sound — soft pentatonic chimes on phase changes (opt-in) ═══════════════ */
-let actx = null;
-const NOTES = { seed: 261.63, sprouting: 293.66, leafing: 329.63, budding: 392, unfolding: 440, breathing: 523.25 };
-function chime(phase) {
-  if (!state.sound || !actx || !NOTES[phase]) return;
-  const now = actx.currentTime, o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain();
-  o.type = 'sine'; o2.type = 'sine'; o.frequency.value = NOTES[phase]; o2.frequency.value = NOTES[phase] * 2.003;
-  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(.06, now + .08); g.gain.exponentialRampToValueAtTime(.0001, now + 3.2);
-  o.connect(g); o2.connect(g); g.connect(actx.destination); o.start(now); o2.start(now); o.stop(now + 3.3); o2.stop(now + 3.3);
+/* ═══════════════ sound — soft wind, and one note as each line of the poem appears. Silent until someone asks for it. ═══════════════ */
+let actx = null, air = null, hush = 0;
+const NOTES = [329.63, 392, 440, 523.25, 440, 587.33];                          // C major pentatonic
+function openSound() {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+  actx = new AC(); air = actx.createGain(); air.gain.value = 0; air.connect(actx.destination);
+  const len = actx.sampleRate * 5 | 0, noise = actx.createBuffer(1, len, actx.sampleRate), ch = noise.getChannelData(0), rnd = mulberry(11);
+  for (let i = 0; i < len; i++) ch[i] = rnd() * 2 - 1;
+  const src = actx.createBufferSource(), low = actx.createBiquadFilter(), high = actx.createBiquadFilter(), wind = actx.createGain();
+  src.buffer = noise; src.loop = true; low.type = 'lowpass'; low.frequency.value = 380; low.Q.value = .4; high.type = 'highpass'; high.frequency.value = 90;
+  wind.gain.value = .075;
+  for (const [hz, depth, param] of [[.07, .035, wind.gain], [.113, .02, wind.gain], [.05, 140, low.frequency]]) {      // gusts: slow waves that never line up
+    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = hz; g.gain.value = depth; o.connect(g); g.connect(param); o.start();
+  }
+  src.connect(low); low.connect(high); high.connect(wind); wind.connect(air); src.start();
+  return true;
 }
+function setSound(on) {
+  if (on && !actx && !openSound()) return;
+  state.sound = on; clearTimeout(hush);
+  const now = actx.currentTime, g = air.gain;
+  g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(on ? 1 : 0, now + (on ? 2 : .8));
+  if (on) { actx.resume(); poemLive.filter(p => p.classList.contains('on')).forEach((p, k) => sing(poemLive.indexOf(p), .3 + k * .5)); }      // the lines already here introduce themselves
+  else hush = setTimeout(() => { if (!state.sound) actx.suspend(); }, 1000);
+}
+addEventListener('visibilitychange', () => { if (actx && state.sound) document.hidden ? actx.suspend() : actx.resume(); });
+function sing(i, wait = 0) {
+  if (!state.sound || !actx) return;
+  const at = actx.currentTime + wait, hz = NOTES[i % NOTES.length], g = actx.createGain();
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.05, at + .09); g.gain.exponentialRampToValueAtTime(.0001, at + 3.6);
+  for (const k of [1, 2.003]) { const o = actx.createOscillator(); o.type = 'sine'; o.frequency.value = hz * k; o.connect(g); o.start(at); o.stop(at + 3.7); }
+  g.connect(air);
+}
+/* a line sings the first time it appears, not again when the window is resized */
+const sung = { of: null, lines: new Set() };
+function singOnce(i) { const of = state.spec || state.emotion; if (sung.of !== of) { sung.of = of; sung.lines.clear(); } if (sung.lines.has(i)) return false; sung.lines.add(i); return true; }
+
+/* ═══════════════ the keepsake — the flower and its poem as one picture ═══════════════
+   Drawn afresh at its own size, so it looks the same from a phone or a desktop. It holds the poem, never the person's own words. */
+const KEEP = { w: 540, h: 675, scale: 2, cell: 6 };
+const canKeep = () => !!(state.server && !state.garden && !state.waiting && !walk && state.t >= PH.breathe && shownAge() < 1);
+async function paintKeepsake() {
+  const { w, h, scale, cell } = KEEP, cv = document.createElement('canvas'), c2 = cv.getContext('2d');
+  cv.width = w * scale; cv.height = h * scale;
+  const family = getComputedStyle(poemEl).fontFamily, font = px => `italic ${px}px ${family}`;
+  try { await document.fonts.load(font(22)); } catch (e) { /* the fallback serif will do */ }
+  const bg = c2.createLinearGradient(0, 0, 0, cv.height);
+  bg.addColorStop(0, sky.top); bg.addColorStop(.55, sky.mid); bg.addColorStop(1, sky.warm); c2.fillStyle = bg; c2.fillRect(0, 0, cv.width, cv.height);
+  // the poem, wrapped and centred at the top
+  c2.save(); c2.scale(scale, scale); c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillStyle = sky.ink;
+  const rows = [], size = poemLines().join('').length > 220 ? 17 : 21; c2.font = font(size);
+  for (const line of poemLines()) { let row = ''; for (const word of line.split(/\s+/)) { const next = row ? row + ' ' + word : word; if (row && c2.measureText(next).width > w - 96) { rows.push(row); row = word; } else row = next; } rows.push(row); }
+  const lh = size * 1.55; rows.forEach((row, i) => c2.fillText(row, w / 2, 46 + lh * i));
+  const born = new Date(Date.now() - state.lived * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  c2.font = font(14); c2.fillText('bloom \u00b7 ' + born, w / 2, h - 22); c2.restore();
+  // the flower, fitted into the room that is left. An old flower is kept as it was while it still had most of its petals
+  const f = new Flower({ spec: state.spec, x: w / 2, baseY: h - 40, H: h, scale: 1, density: 1 }), age = Math.min(shownAge(), .7);
+  keepShaken(f); f.life = state.life; buf.n = 0; f.step(SETTLED, 0, buf, scale, age);
+  const n = buf.n, d = buf.d; let top = Infinity, side = 0;
+  for (let i = 0; i < n * 7; i += 7) if (d[i + 5] > .1) { top = Math.min(top, d[i + 1]); side = Math.max(side, Math.abs(d[i] - f.x)); }
+  const room = f.baseY - (46 + lh * rows.length + 14);
+  moveFlower({ ox: f.x, oy: f.baseY, x: f.x, y: f.baseY, s: Math.min(1, room / (f.baseY - top), (w / 2 - 24) / side) }, n);
+  const cellD = cell * scale, fogTop = h * .78;
+  try { ctx = c2; paintCells(f, n, { gw: Math.ceil(w / cell) + 4, gh: Math.ceil(h / cell) + 4, CELL: cell, cellD, pxsD: cellD - scale, fogA: y => 1 - .7 * smooth((y - fogTop) / (h - fogTop)), far: 1, whole: true, overlap: false }); }
+  finally { ctx = screen; }
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
+}
+async function keepFlower() {
+  if (!canKeep()) return;
+  const name = 'bloom-' + (state.spec.flower.species || 'flower').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '.png';
+  feelNote.textContent = ''; keepEl.disabled = true;
+  try {
+    const blob = await paintKeepsake(), file = new File([blob], name, { type: 'image/png' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {      // phones: the share sheet can save it to Photos or send it on
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    feelNote.textContent = 'saved as an image. it stays after the flower returns to the mist.';
+  } catch (e) { console.warn('[bloom] keepsake', e); feelNote.textContent = 'could not make the image. try again?'; }
+  finally { keepEl.disabled = false; }
+}
+keepEl.onclick = keepFlower;
 
 /* ═══════════════ UI ═══════════════ */
 const emWrap = document.getElementById('emotions');
@@ -1189,11 +1310,7 @@ document.getElementById('ctl-toggle').onclick = e => { const o = document.getEle
 const glBtn = document.getElementById('mode-glyph'), sBtn = document.getElementById('snd');
 document.getElementById('mode-poem').onclick = e => { state.showPoem = !state.showPoem; e.currentTarget.setAttribute('aria-pressed', state.showPoem); layoutPoem(); };
 glBtn.onclick = () => { state.glyph = !state.glyph; glBtn.setAttribute('aria-pressed', state.glyph); };
-sBtn.onclick = () => {
-  state.sound = !state.sound; sBtn.setAttribute('aria-pressed', state.sound); sBtn.textContent = state.sound ? 'Sound on' : 'Sound off';
-  if (state.sound && !actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-  if (actx && actx.state === 'suspended') actx.resume();
-};
+sBtn.onclick = () => { setSound(!state.sound); sBtn.setAttribute('aria-pressed', state.sound); };
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const keep = state.t; resize(); state.t = keep; }, 150); });
 // query params for deep-linking/testing: ?emotion=joy&intensity=80&garden=1&t=30&dev=1
 const q = new URLSearchParams(location.search);
@@ -1265,7 +1382,7 @@ function sessionId() {
 const navBtn = document.getElementById('nav'), shareBtn = document.getElementById('share');
 /* which lifetime the single flower lives: a flower opened from the garden or a shared link keeps its real one, everything else may be on the test clock */
 function setLife(data) { state.life = lifeParam > 0 ? lifeParam : state.from && data ? (data.max_age_hours || 24) * 3600 : LIFE_OVERRIDE || ((data && data.max_age_hours) || 24) * 3600; }
-function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : state.from === 'garden' ? 'Back to the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); feelForm.classList.toggle('busy', navBtn.disabled); }
+function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); feelForm.classList.toggle('busy', navBtn.disabled); }
 function setUrl(set, push) {
   try {
     const p = new URLSearchParams(location.search); for (const k of ['flower', 'garden', 'from', 'feel']) p.delete(k);
@@ -1295,10 +1412,14 @@ shareBtn.onclick = shareFlower;
 async function enterGarden(push) {
   if (state.waiting || state.planting) return;
   const visit = ++garden.visit;
+  // the flower we are standing at; it stays in view until the garden is ready, then takes its place among the others
+  const hero = state.garden ? null : state.flowers[0], age = shownAge(), id = state.server && state.server.id;
+  const own = hero && id && !state.server.demo && age < 1 ? { ...state.server, spec: state.server.spec, age_hours: state.lived / 3600 } : null;
   state.garden = true; garden.items = []; garden.chosen = null; garden.demo = false;
   state.status = 'walking to the garden…'; state.lastPhase = ''; feelNote.textContent = '';
   if (push) setUrl({ garden: 1 }, true);
   rebuild(false); updateNav();
+  if (hero && age < 1) { startWalk(1, 0, hero, null, [], age); if (walk) walk.hold = true; }
   let list = [], note = '';
   if (q.get('demo') !== '1') {
     try {
@@ -1310,21 +1431,36 @@ async function enterGarden(push) {
   if (visit !== garden.visit || !state.garden) return;                          // left before it arrived
   garden.demo = !list.length;
   garden.items = (garden.demo ? demoRecords() : list).map(gardenItem);
+  const at = own ? garden.items.findIndex(it => it.data.id === id) : 0;
+  if (own && (at < 0 || at >= gardenSlots(state.W))) {                          // always make room for the flower we came from
+    garden.items = [at < 0 ? gardenItem(own) : garden.items[at], ...garden.items.filter((it, i) => i !== at)];
+    note = note.replace('these flowers are', 'the others are');
+  }
   state.status = ''; state.lastPhase = ''; feelNote.textContent = note;
   rebuild(false);
+  if (hero && age < 1) {
+    const target = inGardenById(id);
+    if (target && !reduced) target.item.shown = 1;
+    startWalk(1, 0, hero, target, state.flowers, age);
+  }
 }
 function leaveGarden() {
+  const others = state.flowers, target = inGardenById(state.server && state.server.id), p = walk ? walk.p : 1;
   garden.visit++; state.garden = false; state.status = ''; state.lastPhase = ''; feelNote.textContent = '';
   if (!state.server) setUrl({}, false); else setUrl(state.from ? { flower: state.server.id, from: state.from } : { flower: state.server.id }, false);
-  rebuild(false); updateNav();
+  rebuild(false); updateNav(); approach(p, target, others);
 }
-function openFromGarden(it) {
-  if (state.planting) return;
+/* walk up to the single flower that rebuild() has just made */
+function approach(p, target, others) { startWalk(0, p, state.flowers[0], target, others, 0); if (walk) poemEl.classList.remove('instant'); }
+function openFromGarden(it, push = true) {
+  if (state.planting || walk) return;
+  const others = state.flowers;
   garden.visit++; state.garden = false; feelNote.textContent = '';
   const data = { ...it.data, age_hours: itemLived(it) / 3600 };
-  if (!data.demo) setUrl({ flower: data.id, from: 'garden' }, true);
+  if (!data.demo && push) setUrl({ flower: data.id, from: 'garden' }, true);
   state.from = 'garden';
   showFlower(data, false);
+  approach(1, it.f, others);
   navBtn.focus({ preventScroll: true });
 }
 navBtn.onclick = () => { if (state.garden) leaveGarden(); else enterGarden(true); };
@@ -1427,6 +1563,8 @@ addEventListener('popstate', () => {
   if (state.waiting || state.planting) return;
   const p = new URLSearchParams(location.search), id = p.get('flower');
   if (p.get('garden') === '1') return void enterGarden(false);
+  const there = state.garden && !walk && inGardenById(id);
+  if (there) return openFromGarden(there.item, false);
   garden.visit++; state.garden = false; state.status = ''; state.from = p.get('from') || ''; feelNote.textContent = '';
   if (id) growFromId(id); else { state.spec = null; state.server = null; setLife(null); rebuild(true); updateNav(); }
 });

@@ -89,7 +89,7 @@
   #feel textarea::placeholder { color: rgba(107,93,82,.5); }
   #feel textarea:focus { background: rgba(255,255,255,.4); border-color: rgba(107,93,82,.55); }
   #feel .row { align-items: center; }
-  #feel-note { font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
+  #feel-note { overflow-wrap: anywhere; font-size: var(--t-xs); color: #8a5a4a; font-style: italic; flex: 1 1 100%; }
   #feel-go[disabled] { opacity: .55; cursor: progress; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #ctl-body { display: none; flex-direction: column; gap: var(--sp-2); }
@@ -127,7 +127,7 @@
   <form id="feel" autocomplete="off">
     <label class="sr" for="feel-text">How are you feeling?</label>
     <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
-    <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><span id="feel-note" role="status"></span></div>
+    <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><button type="button" id="share" hidden>Share</button><span id="feel-note" role="status"></span></div>
   </form>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
   <div id="ctl-body">
@@ -808,6 +808,7 @@ function draw(now) {
   const single = state.garden ? 0 : shownAge();
   mistEl.classList.toggle('on', single >= 1 && !state.waiting);
   if (state.garden) tendGarden(dt);
+  if (shareEl.hidden === canShare()) shareEl.hidden = !shareEl.hidden;
   const { W, H, DPR } = state;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -907,7 +908,7 @@ function draw(now) {
   const say = state.status || phase; if (say !== draw.said) { draw.said = say; liveEl.textContent = say; }   // announce stages, not every tick
   window.__bloom = { particles: total, t: state.t, phase, age: single, flowers: fl.length };
 }
-const phaseEl = document.getElementById('phase'), liveEl = document.getElementById('phase-live'), mistEl = document.getElementById('mist');
+const phaseEl = document.getElementById('phase'), liveEl = document.getElementById('phase-live'), mistEl = document.getElementById('mist'), shareEl = document.getElementById('share');
 function f0phase() { return state.flowers[0] ? state.flowers[0].phaseAt(state.t) : ''; }
 
 const gardenEl = document.getElementById('garden'), whisperEl = document.getElementById('whisper');
@@ -1058,10 +1059,10 @@ const SEED_HOLD = 1.1;
 function sessionId() {
   try { let id = localStorage.getItem('bloom.session'); if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); localStorage.setItem('bloom.session', id); } return id; } catch (e) { return null; }
 }
-const navBtn = document.getElementById('nav');
-/* which lifetime the single flower lives: a flower opened from the garden keeps its real one, everything else may be on the test clock */
-function setLife(data) { state.life = lifeParam > 0 ? lifeParam : state.fromGarden && data ? (data.max_age_hours || 24) * 3600 : LIFE_OVERRIDE || ((data && data.max_age_hours) || 24) * 3600; }
-function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : state.fromGarden ? 'Back to the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); }
+const navBtn = document.getElementById('nav'), shareBtn = document.getElementById('share');
+/* which lifetime the single flower lives: a flower opened from the garden or a shared link keeps its real one, everything else may be on the test clock */
+function setLife(data) { state.life = lifeParam > 0 ? lifeParam : state.from && data ? (data.max_age_hours || 24) * 3600 : LIFE_OVERRIDE || ((data && data.max_age_hours) || 24) * 3600; }
+function updateNav() { navBtn.textContent = state.garden ? 'Leave the garden' : state.from === 'garden' ? 'Back to the garden' : 'Garden'; navBtn.disabled = !!(state.waiting || state.planting); }
 function setUrl(set, push) {
   try {
     const p = new URLSearchParams(location.search); for (const k of ['flower', 'garden', 'from', 'feel']) p.delete(k);
@@ -1069,6 +1070,25 @@ function setUrl(set, push) {
     history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (p.toString() ? '?' + p : ''));
   } catch (e) { /* file:// or sandboxed */ }
 }
+/* a flower can be shared while it really exists on the server and has not yet returned to the mist */
+const canShare = () => !!(state.server && state.server.id && !state.server.demo && !state.garden && !state.waiting && shownAge() < 1);
+function shareUrl(id) {
+  const u = new URL(location.pathname, location.href); u.searchParams.set('flower', id); u.searchParams.set('from', 'share');
+  if (q.get('api')) u.searchParams.set('api', q.get('api'));                    // a local or preview backend travels with the link
+  return u.href;
+}
+async function shareFlower() {
+  if (!canShare()) return;
+  const url = shareUrl(state.server.id), text = poemLines().join('\n');         // the poem only, never the person's own words
+  feelNote.textContent = '';
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Bloom', text, url }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }                          // closed by the person; anything else falls through to copying
+  }
+  try { await navigator.clipboard.writeText(url); feelNote.textContent = 'link copied. it opens this flower until it returns to the mist.'; }
+  catch (e) { feelNote.textContent = 'copy this link: ' + url; }
+}
+shareBtn.onclick = shareFlower;
 async function enterGarden(push) {
   if (state.waiting || state.planting) return;
   const visit = ++garden.visit;
@@ -1092,7 +1112,7 @@ async function enterGarden(push) {
 }
 function leaveGarden() {
   garden.visit++; state.garden = false; state.status = ''; state.lastPhase = ''; feelNote.textContent = '';
-  if (!state.server) setUrl({}, false); else setUrl(state.fromGarden ? { flower: state.server.id, from: 'garden' } : { flower: state.server.id }, false);
+  if (!state.server) setUrl({}, false); else setUrl(state.from ? { flower: state.server.id, from: state.from } : { flower: state.server.id }, false);
   rebuild(false); updateNav();
 }
 function openFromGarden(it) {
@@ -1100,7 +1120,7 @@ function openFromGarden(it) {
   garden.visit++; state.garden = false; feelNote.textContent = '';
   const data = { ...it.data, age_hours: itemLived(it) / 3600 };
   if (!data.demo) setUrl({ flower: data.id, from: 'garden' }, true);
-  state.fromGarden = true;
+  state.from = 'garden';
   showFlower(data, false);
   navBtn.focus({ preventScroll: true });
 }
@@ -1122,10 +1142,10 @@ function showFlower(data, fresh) {
   state.t = reopened || reduced ? SETTLED : fresh ? SEED_HOLD : Math.max(SEED_HOLD, state.lived);
   poemEl.classList.toggle('instant', reopened);
   if (r.warnings.length) console.info('[bloom] spec adjusted:', r.warnings);
-  if (!data.demo) setUrl(state.fromGarden ? { flower: data.id, from: 'garden' } : { flower: data.id }, false);
+  if (!data.demo) setUrl(state.from ? { flower: data.id, from: state.from } : { flower: data.id }, false);
 }
 function failWaiting(message) {
-  endWaiting(); state.spec = null; state.fromGarden = false; setLife(null); updateNav(); rebuild(true);
+  endWaiting(); state.spec = null; state.from = ''; setLife(null); updateNav(); rebuild(true);
   feelNote.textContent = message;
 }
 async function callApi(path, options, status) {
@@ -1146,7 +1166,7 @@ async function growFromFeeling(text) {
   text = (text || '').trim();
   if (!text || state.waiting || state.planting) return;
   if (state.garden) return plantInGarden(text);
-  state.fromGarden = false;
+  state.from = '';
   beginWaiting('reading your words…');
   try { showFlower(await plantRequest(text), true); } catch (e) { failWaiting(plantError(e)); }
 }
@@ -1187,7 +1207,7 @@ if (q.get('dev') === '1') {
 }
 if (q.get('t')) { state.t = +q.get('t'); poemEl.classList.add('instant'); updatePoem(state.t); }
 requestAnimationFrame(draw);
-state.fromGarden = q.get('from') === 'garden'; updateNav();
+state.from = q.get('from') || ''; updateNav();
 if (q.get('flower')) growFromId(q.get('flower'));
 else if (state.garden) enterGarden(false);
 else if (q.get('feel')) { feelText.value = q.get('feel'); growFromFeeling(q.get('feel')); }
@@ -1196,7 +1216,7 @@ addEventListener('popstate', () => {
   if (state.waiting || state.planting) return;
   const p = new URLSearchParams(location.search), id = p.get('flower');
   if (p.get('garden') === '1') return void enterGarden(false);
-  garden.visit++; state.garden = false; state.status = ''; state.fromGarden = p.get('from') === 'garden'; feelNote.textContent = '';
+  garden.visit++; state.garden = false; state.status = ''; state.from = p.get('from') || ''; feelNote.textContent = '';
   if (id) growFromId(id); else { state.spec = null; state.server = null; setLife(null); rebuild(true); updateNav(); }
 });
 })();

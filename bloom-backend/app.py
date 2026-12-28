@@ -112,8 +112,16 @@ class Flower(db.Model):
         except ValueError:
             return None
 
+    @property
+    def public_spec(self):
+        """Only what is needed to draw the flower. The AI's reading of the person (interpretation, rationale) stays in the database."""
+        spec = self.spec
+        if not isinstance(spec, dict):
+            return None
+        return {k: spec[k] for k in ("schema", "seed", "flower", "poem") if k in spec}
+
     def to_dict(self) -> dict:
-        """The public view of a flower. Anyone can read it, so it leaves out the person's own words and session id."""
+        """The public view of a flower. Anyone can read it, so it leaves out the person's own words, session id and the AI's notes."""
         return {
             "id":               self.id,
             "created_at":       self.created_at.isoformat(),
@@ -129,7 +137,7 @@ class Flower(db.Model):
             "age_hours":    round(self.age_hours, 4),
             "age_progress": round(self.age_progress, 6),
             "is_dead":      self.is_dead,
-            "spec":         self.spec,
+            "spec":         self.public_spec,
         }
 
 

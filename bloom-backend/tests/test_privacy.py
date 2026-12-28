@@ -1,4 +1,4 @@
-"""No endpoint may return a person's own words or session id (offline: temporary database, AI calls stubbed).
+"""No endpoint may return a person's own words, session id or the AI's notes about them (offline: temporary database, AI calls stubbed).
 
 Run from bloom-backend:   python -m unittest tests.test_privacy -v
 """
@@ -15,8 +15,9 @@ _tmp = tempfile.TemporaryDirectory()
 with mock.patch.dict(os.environ, {"DATABASE_URL": "sqlite:///" + os.path.join(_tmp.name, "test.db")}):
     import app as bloom  # noqa: E402
 
-WORDS, SESSION = "zebra-words nobody else should read", "secret-session-42"
-SPEC = {"schema": "bloom.flower/1", "seed": 1, "flower": {"species": "cherry"}, "poem": {"lines": ["a", "b", "c"]}}
+WORDS, SESSION, NOTE = "zebra-words nobody else should read", "secret-session-42", "private-reading-of-the-person"
+DRAWING = {"schema": "bloom.flower/1", "seed": 1, "flower": {"species": "cherry"}, "poem": {"lines": ["a", "b", "c"]}}
+SPEC = {**DRAWING, "interpretation": {"summary": NOTE, "imagery": [NOTE]}, "rationale": NOTE}
 
 
 class Privacy(unittest.TestCase):
@@ -27,7 +28,7 @@ class Privacy(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def test_words_and_session_are_stored_but_never_returned(self):
+    def test_private_things_are_stored_but_never_returned(self):
         body = {"emotion_text": WORDS, "session_id": SESSION}
         for create in ("/api/create-bloom", "/api/v2/create-bloom"):
             made = self.client.post(create, json=body)
@@ -37,11 +38,15 @@ class Privacy(unittest.TestCase):
             for reply in replies:
                 self.assertIn(reply.status_code, (200, 201))
                 text = reply.get_data(as_text=True)
-                for secret in (WORDS, SESSION, "emotion_text", "session_id"):
+                for secret in (WORDS, SESSION, NOTE, "emotion_text", "session_id", "interpretation", "rationale"):
                     self.assertNotIn(secret, text)
             with bloom.app.app_context():
                 row = bloom.db.session.get(bloom.Flower, flower_id)
                 self.assertEqual((row.emotion_text, row.session_id), (WORDS, SESSION))
+                if "v2" in create:
+                    self.assertEqual(row.spec, SPEC)
+            if "v2" in create:
+                self.assertEqual(made.get_json()["spec"], DRAWING)          # everything the page draws with is still there
 
 
 def tearDownModule():

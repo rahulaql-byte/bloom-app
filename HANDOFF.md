@@ -82,7 +82,7 @@ This document hands off the **Bloom** repository on branch `feat/flower-prototyp
       "spec": { /* bloom.flower/1 */ }
     }
     ```
-  - No endpoint returns `emotion_text` or `session_id`: they are stored, but responses are public.
+  - No endpoint returns `emotion_text`, `session_id`, or the spec's `interpretation` and `rationale`: they are stored, but responses are public. The returned `spec` holds only `schema`, `seed`, `flower` and `poem`.
 - `GET /api/flowers?spec=1`
   - Returns all live (`!is_dead`) flowers, newest first, including spec-only flowers (`flower_image_url == ""`).
   - Without `?spec=1`, spec-only flowers are excluded so the legacy image garden never breaks.

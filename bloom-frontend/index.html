@@ -123,13 +123,65 @@
   #dev textarea { height: 220px; font: 11px/1.4 Consolas, monospace; background: rgba(255,255,255,.55); border: 1px solid rgba(var(--ink-rgb),.3); border-radius: 12px; padding: 8px; color: #3f352e; resize: vertical; }
   #dev pre { white-space: pre-wrap; color: var(--mist); max-height: 90px; overflow: auto; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* ═══ ?look=glass — a trial look: flowers behind woven glass, partly in focus. Nothing here applies without the switch. ═══ */
+  #light, #far, #soft, #weave, #eyebrow, #sub { display: none; }
+  body.glass { --t-poem: clamp(1.875rem, 1.2rem + 2.3vw, 3.375rem); font-family: 'Bricolage Grotesque', system-ui, sans-serif; background: #8fa58f; }
+  .glass #light, .glass #far, .glass #soft, .glass #weave { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .glass #light { inset: -6%; width: 112%; height: 112%; transition: opacity 2s; animation: glass-light 26s ease-in-out infinite alternate; }
+  @keyframes glass-light { to { transform: translate(-2.5%, 1.8%) scale(1.05); } }
+  .glass[data-sky="dawn"] #light { background: radial-gradient(60% 45% at 4% 6%, #fff3cf 0%, rgba(253,226,168,.85) 35%, transparent 100%), radial-gradient(70% 55% at 100% 4%, #b9c3d8 0%, transparent 100%), radial-gradient(60% 45% at 96% 48%, #a9bdb4 0%, transparent 100%), linear-gradient(180deg, #ecd3b0 0%, #dcc8a4 38%, #a4b083 68%, #5f7f4c 100%); }
+  .glass[data-sky="day"] #light { background: radial-gradient(60% 45% at 6% 4%, #fffbe6 0%, rgba(243,238,200,.8) 38%, transparent 100%), radial-gradient(75% 60% at 100% 2%, #8fb6d6 0%, transparent 100%), radial-gradient(60% 45% at 96% 50%, #9cc2b4 0%, transparent 100%), linear-gradient(180deg, #cfe0dc 0%, #d2ddbf 40%, #93b478 70%, #4f7f43 100%); }
+  .glass[data-sky="dusk"] #light { background: radial-gradient(58% 50% at 2% 10%, #ffeec0 0%, rgba(247,200,112,.9) 34%, transparent 100%), radial-gradient(75% 55% at 100% 2%, #7f8fae 0%, transparent 100%), radial-gradient(60% 45% at 98% 46%, #87a49c 0%, transparent 100%), linear-gradient(180deg, #e6c08c 0%, #d8bd82 36%, #93a75f 68%, #4a7434 100%); }
+  .glass[data-sky="night"] #light { background: radial-gradient(55% 45% at 6% 8%, rgba(120,124,186,.75) 0%, transparent 100%), radial-gradient(70% 55% at 100% 4%, #182340 0%, transparent 100%), radial-gradient(60% 45% at 96% 55%, rgba(48,92,98,.8) 0%, transparent 100%), linear-gradient(180deg, #232b4c 0%, #26385a 42%, #1f4146 72%, #15302a 100%); }
+  /* blurred small, then enlarged: the same softness for a fraction of the work */
+  .glass #far, .glass #soft { inset: 0 auto auto 0; width: 25%; height: 25%; transform-origin: 0 0; will-change: transform; }
+  .glass #far { filter: blur(4px) saturate(1.15) brightness(1.05); opacity: .95; animation: glass-far 34s ease-in-out infinite alternate; }
+  .glass[data-sky="night"] #far { opacity: .5; }
+  @keyframes glass-far { from { transform: translate(-1.2vw, .8vh) scale(4); } to { transform: translate(1vw, -1.4vh) scale(4.1); } }
+  .glass #soft { transform: scale(4); filter: blur(2.75px) saturate(1.15) brightness(1.06); opacity: .92; }
+  .glass #stage { image-rendering: auto; filter: blur(1.2px) brightness(1.07) saturate(1.04);
+    --m: radial-gradient(circle var(--r1, 40vh) at var(--x1, 50%) var(--y1, 40%), #000 45%, transparent 100%), radial-gradient(circle var(--r2, 0px) at var(--x2, 50%) var(--y2, 50%), #000 40%, transparent 100%), radial-gradient(circle var(--r3, 0px) at var(--x3, 50%) var(--y3, 50%), #000 35%, transparent 100%);
+    -webkit-mask-image: var(--m); mask-image: var(--m); }
+  .glass #fog, .glass #grain { display: none; }
+  /* the weave of the glass: a lit and a shaded edge on every 6px cell */
+  .glass #weave { z-index: 2; background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.27) 0 .9px, transparent 1.9px) 0 0 / 6px 6px, linear-gradient(90deg, rgba(20,30,20,.06) 1px, transparent 1px) 0 0 / 6px 6px, linear-gradient(0deg, rgba(20,30,20,.06) 1px, transparent 1px) 0 0 / 6px 6px; }
+  .glass[data-sky="night"] #weave { opacity: .5; }
+  .glass #eyebrow { display: block; position: fixed; z-index: 4; left: var(--gx); top: var(--gy); font-size: .75rem; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--mist); }
+  .glass .pl::before, .glass .pl::after { display: none; }
+  .glass .pl { font-style: normal; font-weight: 600; letter-spacing: -.028em; line-height: 1.06; }
+  .glass #sub { display: block; position: fixed; z-index: 4; left: var(--gx); max-width: min(25em, calc(100vw - 48px)); font-size: clamp(1.0625rem, .95rem + .35vw, 1.25rem); line-height: 1.5; color: var(--mist); opacity: 0; transition: opacity 1.6s var(--ease); text-wrap: pretty; }
+  .glass #sub.on { opacity: 1; }
+  .glass { --gx: clamp(24px, 6vw, 96px); --gy: clamp(30px, 9vh, 92px); }
+  .glass #mist, .glass #whisper { font-style: normal; font-weight: 600; letter-spacing: -.02em; line-height: 1.12; }
+  .glass #whisper { font-size: calc(var(--t-poem) * .5); text-shadow: none; }
+  .glass #panel { left: var(--gx); bottom: clamp(16px, 5vh, 48px); width: min(420px, calc(100vw - 2 * var(--gx))); }
+  .glass #phase, .glass #feel-note, .glass #feel textarea::placeholder { font-style: normal; }
+  .glass #feel textarea, .glass #feel button { color: #1a211c; background: rgba(255,255,255,.46); border: 1px solid rgba(255,255,255,.55); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 6px 24px rgba(20,40,20,.12), inset 0 1px 0 rgba(255,255,255,.5); }
+  .glass #feel textarea { border-radius: 24px; padding: 14px 20px; font-size: 1.0625rem; min-height: 84px; }
+  .glass #feel textarea::placeholder { color: rgba(26,33,28,.74); }
+  .glass #feel textarea:focus { background: rgba(255,255,255,.66); }
+  .glass #feel .row { gap: 8px; }
+  .glass #feel button { text-transform: none; font-weight: 500; font-size: .9375rem; min-height: 44px; padding: 8px 17px; margin: 0; text-decoration: none; }
+  .glass #feel button:hover { background: rgba(255,255,255,.7); }
+  .glass #feel-go { padding: 8px 24px !important; background: #1d271f !important; color: #f6f3e8 !important; border-color: transparent !important; }
+  .glass #snd[aria-pressed="true"] { background: rgba(255,255,255,.85); }
+  .glass #feel-note { color: #fffdf4; text-shadow: 0 1px 8px rgba(20,40,20,.7); }
+  .glass[data-sky="night"] #feel textarea, .glass[data-sky="night"] #feel button { background: rgba(235,238,250,.72); }
+  @media (max-width: 600px) { .glass #panel { right: var(--gx); } .glass { --gx: 22px; --gy: 34px; } .glass #feel button { padding: 8px 13px; } .glass #feel-go { padding: 8px 18px !important; } }
+  @media (prefers-reduced-motion: reduce) { .glass #light, .glass #far { animation: none; } .glass #far { transform: scale(4); } }
 </style>
 </head>
 <body>
+<div id="light" aria-hidden="true"></div>
+<canvas id="far" aria-hidden="true"></canvas>
+<canvas id="soft" aria-hidden="true"></canvas>
 <canvas id="stage" aria-label="An animated flower made of fine pixels" role="img"></canvas>
 <div id="fog" aria-hidden="true"></div>
 <canvas id="grain" aria-hidden="true"></canvas>
 
+<div id="weave" aria-hidden="true"></div>
+<div id="eyebrow" aria-hidden="true"></div>
+<p id="sub"></p>
 <div id="poem" role="group" aria-label="Poem"></div>
 
 <div id="mist" aria-hidden="true">this flower has returned to the mist</div>
@@ -706,10 +758,18 @@ const SKIES = {
 const skyAt = hour => hour >= 20 || hour < 5 ? 'night' : hour >= 17 ? 'dusk' : hour >= 9 ? 'day' : 'dawn';
 const skyParam = new URLSearchParams(location.search).get('sky');
 let sky = null;
+const GLASS = new URLSearchParams(location.search).get('look') === 'glass';
+if (GLASS) {
+  document.body.classList.add('glass');
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap'; l.onload = () => document.fonts.load('600 30px "Bricolage Grotesque"').then(settlePoem); document.head.appendChild(l);
+  for (const k in SKIES) Object.assign(SKIES[k], SKIES[k].night ? { ink: '#f6f2e6', mist: '#ececf2' } : { ink: '#19201b', mist: '#28312a' });
+}
+const HOURS = { dawn: 'first light', day: 'clear day', dusk: 'golden hour', night: 'after dark' };
 function setSky() {
   const name = Object.hasOwn(SKIES, skyParam || '') ? skyParam : skyAt(new Date().getHours()), k = SKIES[name];
   if (k === sky) return;
   sky = k;
+  if (GLASS) { document.body.dataset.sky = name; document.getElementById('eyebrow').textContent = HOURS[name]; }
   const st = document.documentElement.style, set = (n, v) => st.setProperty(n, v);
   set('--sky-top', k.top); set('--sky-mid', k.mid); set('--sky-warm', k.warm); set('--ink', k.ink); set('--mist', k.mist); set('--note', k.note);
   set('--ink-rgb', hex(k.ink).join(',')); set('--haze', k.haze.join(',')); set('--glass', k.night ? .09 : .22); set('color-scheme', k.night ? 'dark' : 'light');
@@ -865,7 +925,7 @@ function paintCells(f, n, o) {
     if (p >= PART.petal) {
       let under = false, over = false;
       for (const e of [c - 1, c + 1, c - gw, c + gw]) if (part[e] !== p && (part[e] >= PART.petal || part[e] === PART.disc)) { if (front[e] > front[c]) under = true; else over = true; }
-      const k = (under ? (over ? SLIVER : SHADOW) : 1) * (hi > lo && front[c] <= hi ? lerp(BACK, 1, (front[c] - lo) / (hi - lo)) : 1);
+      const k = (under ? (over ? SLIVER : GLASS ? .9 : SHADOW) : 1) * (hi > lo && front[c] <= hi ? lerp(BACK, 1, (front[c] - lo) / (hi - lo)) : 1);
       const s = lum * k, v = 1 + (1 - k) * .9;                       // shade deepens the petal's own colour rather than greying it
       r = s + (r * k - s) * v; gr = s + (gr * k - s) * v; b = s + (b * k - s) * v;
       if (over && !under) { r += (255 - r) * RIM; gr += (255 - gr) * RIM; b += (255 - b) * RIM; }
@@ -923,9 +983,12 @@ const typeset = x => String(x).trim().replace(/\.\.\./g, '\u2026').replace(/\s+-
 const fitFor = lines => { const n = Math.max(0, ...lines.map(l => l.length)); return n > 80 ? .72 : n > 50 ? .85 : 1; };
 function poemLines() {
   if (state.waiting) return [];
+  if (landing()) return ['How are you', 'feeling?'];
   const sp = state.spec, l = sp ? (sp.poem && Array.isArray(sp.poem.lines) ? sp.poem.lines : []) : (SAMPLE_POEMS[state.emotion] || []);
   return l.map(typeset).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
 }
+/* glass look: before anything is planted, the page asks its question in the poem's place */
+const landing = () => GLASS && !state.server && !state.spec && !new URLSearchParams(location.search).get('emotion');
 function layoutPoem() {
   if (state.garden && poemLive.length && !reduced) {                            // walking away: the lines fade rather than vanish
     poemEl.classList.remove('instant'); poemEl.classList.add('leaving');
@@ -953,6 +1016,7 @@ function layoutPoem() {
     () => ({ cls: 'c', x: hx, y: hy - R - 56, room: W - 2 * m })
   ];
   const placed = lines.map((text, i) => {
+    if (GLASS) return { text, a: { cls: 'l', x: parseFloat(getComputedStyle(document.getElementById('eyebrow')).left), y: 0, room: W - 44, stack: true } };
     let a = narrow ? null : anchors[i]();
     if (a && (a.room < 190 || a.y < 40 || a.y > H - 40)) a = null;                 // no room around the flower: fall back to the top
     if (!a) a = { cls: 'c', x: W / 2, y: 0, room: Math.min(W - 2 * m, 560), stack: true };
@@ -961,8 +1025,8 @@ function layoutPoem() {
   placed.forEach(({ text, a }, i) => {
     const p = document.createElement('p');
     p.className = 'pl ' + a.cls; p.textContent = text;
-    p.style.left = a.x + 'px'; p.style.top = a.y + 'px'; p.style.maxWidth = `min(${a.room}px, ${a.cls === 'c' ? 24 : 15}em)`; if (a.stack) p.dataset.stack = ''; else if (a.cls === 'c') p.dataset.above = '';
-    p.dataset.at = reduced ? 0 : POEM_AT[i];
+    p.style.left = a.x + 'px'; p.style.top = a.y + 'px'; p.style.maxWidth = GLASS ? Math.min(a.room, W < 900 ? a.room : W * .42) + 'px' : `min(${a.room}px, ${a.cls === 'c' ? 24 : 15}em)`; if (a.stack) p.dataset.stack = ''; else if (a.cls === 'c') p.dataset.above = '';
+    p.dataset.at = reduced || landing() ? i * .5 : POEM_AT[i];
     poemEl.appendChild(p); poemLive.push(p);
   });
   settlePoem();
@@ -971,13 +1035,14 @@ function layoutPoem() {
 let wordBoxes = [];
 function settlePoem() {
   const f = state.flowers[0]; if (!f || !poemLive.length) return;
-  const head = f.headAt(), roof = head.y - head.R * .72 - 18, stack = poemLive.filter(p => 'stack' in p.dataset), top = isMobile() ? 34 : 44, gap = 7;
+  const head = f.headAt(), roof = head.y - head.R * .72 - 18, stack = poemLive.filter(p => 'stack' in p.dataset), top = GLASS ? document.getElementById('eyebrow').offsetTop + 34 : isMobile() ? 34 : 44, gap = GLASS ? (landing() ? 0 : 9) : 7;
   const above = poemLive.filter(p => 'above' in p.dataset), tall = ps => ps.reduce((h, p) => h + p.offsetHeight + gap, 0);
   // set as large as the open sky above the flower allows, but never below 15px
   let fit = fitFor(poemLines()); poemEl.style.setProperty('--fit', fit);
-  while ((tall(stack) > roof - top || tall(above) > roof - 20) && parseFloat(getComputedStyle(poemLive[0]).fontSize) > 15.6) poemEl.style.setProperty('--fit', fit *= .95);
+  while (((!GLASS || isMobile()) && tall(stack) > roof - top || tall(above) > roof - 20) && parseFloat(getComputedStyle(poemLive[0]).fontSize) > 15.6) poemEl.style.setProperty('--fit', fit *= .95);
   let y = top;
   for (const p of stack) { const h = p.offsetHeight; p.style.top = y + h / 2 + 'px'; y += h + gap; }
+  if (GLASS) document.getElementById('sub').style.top = y + 16 + 'px';
   y = Math.max(20 + tall(above), roof - 12);
   for (const p of above.reverse()) { const h = p.offsetHeight; p.style.top = y - h / 2 + 'px'; y -= h + gap; }
   wordBoxes = poemLive.map(p => { const w = p.offsetWidth, h = p.offsetHeight, x = p.offsetLeft - (p.classList.contains('r') ? w : p.classList.contains('c') ? w / 2 : 0), top = p.offsetTop - h / 2; return { p, x0: x, x1: x + w, y0: top, y1: top + h }; });
@@ -1065,14 +1130,14 @@ function rebuild(restart = true) {
   endWalk();
   const { W, H } = state;
   const baseY = isMobile() ? H - 164 : H - Math.max(8, H * .02);
-  const density = isMobile() ? .6 : 1;
+  const density = (isMobile() ? .6 : 1) * (GLASS ? 1.7 : 1), cx = GLASS && W >= 900 ? W * .64 : W / 2;
   const hScale = Math.min(1, W / 900);
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
   state.flowers = [];
   if (!state.garden) {
-    state.flowers.push(new Flower({ spec: state.spec || specFor(state.emotion, state.intensity, 4242), x: W / 2, baseY, H: H * .86, scale: sizeK, density }));
+    state.flowers.push(new Flower({ spec: state.spec || specFor(state.emotion, state.intensity, 4242), x: cx, baseY, H: H * (GLASS && isMobile() ? .74 : .86), scale: sizeK * (GLASS ? 1.22 : 1), density }));
     keepShaken(state.flowers[0]);
-    if (words.ps.length) aimWords(W / 2, baseY - 2);
+    if (words.ps.length) aimWords(cx, baseY - 2);
   } else {
     const slots = gardenSlots(W), left = gardenLeft(W), step = (W * .98 - left) / slots;
     const items = garden.items.filter(it => itemAge(it) < 1).slice(0, slots), place = placeGarden(items.map(it => it.data.id), slots, garden.slots === slots ? garden.places : {});
@@ -1088,9 +1153,40 @@ function rebuild(restart = true) {
   if (restart) { state.t = 0; if (!state.server || shortLife()) state.lived = 0; poemEl.classList.remove('instant'); }
   if (reduced) state.t = SETTLED;
   layoutPoem(); layoutGarden();
+  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; }
   document.getElementById('fog').classList.toggle('deep', state.garden);
 }
 
+/* ═══ the glass look: a far meadow painted once, a soft copy of the live flower, and moving windows where the glass is clear ═══ */
+const farEl = document.getElementById('far'), softEl = document.getElementById('soft');
+function paintFar() {
+  const { W, H } = state, key = W + 'x' + H + (state.garden ? 'g' : ''); if (paintFar.key === key) return; paintFar.key = key;
+  farEl.width = W / 2; farEl.height = H / 2;
+  const c2 = farEl.getContext('2d'), small = W < 900, unit = Math.min(W, H);
+  // cream, lilac and rose blooms, out of focus: other people's feelings, further back
+  const far = [['fear', '#fff4d6', '#fbe3a4', .12, .30, .15], ['serenity', '#f7efe6', '#efe0ea', .86, .36, .17], ['awe', '#a99be0', '#cfc4f2', .9, .74, .2], ['serenity', '#d9a6dc', '#f0d3ee', .3, .8, .14], ['fear', '#fdf8ea', '#f3e4c8', .46, .52, .1], ['serenity', '#e6b0cf', '#f6dbe8', .72, .16, .08]];
+  for (const [em, primary, secondary, fx, fy, r] of state.garden ? far.slice(0, 0) : far) {
+    const sp = presetToSpec(em, .7, 90 + fx * 1000 | 0); Object.assign(sp.flower.palette, { primary, secondary, surreal: '#ffffff', centre: '#e79a4a' });
+    const f = new Flower({ spec: resolveSpec(sp).spec, x: 400, baseY: 800, H: 700, scale: 1, density: 1.4 }), h = f.headAt();
+    buf.n = 0; f.step(SETTLED, 0, buf, 1, 0);
+    for (let j = 0; j < buf.n; j++) if (buf.part[j] < PART.petal && buf.part[j] !== PART.disc) buf.d[j * 7 + 5] = 0;
+    moveFlower({ ox: h.x, oy: h.y, x: fx * W / 2, y: fy * H / 2, s: unit * r * (small ? 1.25 : 1) / h.R / 2 }, buf.n);
+    const keep = ctx; try { ctx = c2; paintCells(f, buf.n, { gw: Math.ceil(W / 6) + 4, gh: Math.ceil(H / 6) + 4, CELL: 3, cellD: 3, pxsD: 3, fogA: () => 1, far: .9, whole: true, overlap: false }); } finally { ctx = keep; }
+  }
+}
+const lens = { r3: 0, x: 0, y: 0 };
+function drawGlass(dt) {
+  const { W, H } = state, t = reduced ? 0 : state.t, st = canvas.style, set = (k, v) => st.setProperty(k, v.toFixed(1) + 'px');
+  const w = Math.ceil(W / 4), h = Math.ceil(H / 4); if (softEl.width !== w || softEl.height !== h) { softEl.width = w; softEl.height = h; }
+  const c2 = softEl.getContext('2d'); c2.clearRect(0, 0, w, h); c2.drawImage(canvas, 0, 0, w, h);
+  const f = state.flowers[0], head = f && !state.garden ? f.headAt(shownAge()) : { x: W * .6, y: H * .5, R: Math.min(W, H) * .4 };
+  // one window wanders over the bloom, one over the leaves; everything clears while words are on their way
+  const open = words.ps.length || state.garden ? 4 : 1, a = t * .16;
+  set('--x1', head.x - head.R * .35 + Math.cos(a) * head.R * .3); set('--y1', head.y + Math.sin(a * 1.3) * head.R * .35); set('--r1', head.R * 1.02 * open);
+  set('--x2', head.x + Math.sin(a * .8) * 40); set('--y2', lerp(head.y, H, .6) + Math.cos(a) * 60); set('--r2', H * .17 * open);
+  set('--x3', touch.x); set('--y3', touch.y); set('--r3', 170 * touch.near);            // where you touch, the glass clears
+  document.getElementById('sub').classList.toggle('on', landing() && !state.garden && state.t > 1.4);
+}
 function draw(now) {
   requestAnimationFrame(draw);
   // not clamped: a flower keeps living while its tab is hidden. Age uses the wall clock, which also counts a sleeping laptop.
@@ -1147,11 +1243,11 @@ function draw(now) {
       // Draw on integer device pixels so fractional DPR (e.g. Windows 125%/150%) never blurs square edges.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      const gapD = Math.max(1, Math.round(DPR)), pxsD = Math.max(1, cellD - gapD);
+      const gapD = Math.max(1, Math.round(DPR)), pxsD = GLASS ? cellD : Math.max(1, cellD - gapD);
       const taken = paintCells(f, n, { gw, gh, CELL, cellD, pxsD, fogA, far, whole: age < AGE.dissolve, overlap: !!it || !!walk });
       // rising motes
       const a0 = smooth((tt - 5) / 5) * (1 - smooth((age - AGE.dissolve) / (1 - AGE.dissolve)));
-      if (a0 > 0) for (const m of f.dust) {
+      if (a0 > 0 && !GLASS) for (const m of f.dust) {
         const life = (state.t * m.sp + m.ph) % 1;
         let y = f.baseY - m.y - life * 70 * f.scaleK, x = f.x + m.x + Math.sin(state.t * .3 + m.ph * 9) * 4;
         if (view) { x = view.x + (x - view.ox) * view.s; y = view.y + (y - view.oy) * view.s; }
@@ -1175,7 +1271,8 @@ function draw(now) {
   drawWords(dt);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // slow drifting mist banks along the ground
-  if (!state.glyph) {
+  if (GLASS) drawGlass(dt);
+  else if (!state.glyph) {
     ctx.save();
     for (let b = 0; b < 6; b++) {
       const cx = ((b * .21 + state.t * (.004 + b * .0013)) % 1.3 - .15) * W, cy = H - 20 - (b % 3) * H * .045, rx = W * (.28 + (b % 2) * .12), ry = H * .07;
@@ -1356,6 +1453,7 @@ if (isDev) document.body.classList.add('dev');
 if (q.get('emotion') && EMOTIONS[q.get('emotion')]) { state.emotion = q.get('emotion'); [...emWrap.children].forEach(c => c.setAttribute('aria-pressed', c.dataset.k === state.emotion)); }
 if (q.get('intensity')) { state.intensity = clamp(+q.get('intensity') / 100); document.getElementById('intensity').value = q.get('intensity'); }
 if (q.get('garden') === '1') state.garden = true;
+if (GLASS) state.cell = 4;
 if (q.get('px')) state.cell = Math.max(2, Math.min(12, Math.round(+q.get('px')) || 6));
 if (q.get('glyph') === '1') { state.glyph = true; glBtn.setAttribute('aria-pressed', true); }
 /* ═══════════════ public seam: Bloom.plant(spec) ═══════════════

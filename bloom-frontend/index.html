@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Bloom — how are you feeling?</title>
 <meta name="description" content="Write how you feel and watch it grow into a flower with its own short poem. It lives for a day, then returns to the mist." />
-<meta name="theme-color" content="#E0D4CC" />
+<meta name="theme-color" content="#cfe0dc" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;1,400&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap" rel="stylesheet" />
 <style>
   :root {
     --ink: #55483f; --ink-rgb: 85,72,63; --haze: 240,226,210; --note: #7a4a3a; --glass: .22;
@@ -123,7 +123,7 @@
   #dev textarea { height: 220px; font: 11px/1.4 Consolas, monospace; background: rgba(255,255,255,.55); border: 1px solid rgba(var(--ink-rgb),.3); border-radius: 12px; padding: 8px; color: #3f352e; resize: vertical; }
   #dev pre { white-space: pre-wrap; color: var(--mist); max-height: 90px; overflow: auto; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-  /* ═══ ?look=glass — a trial look: flowers behind woven glass, partly in focus. Nothing here applies without the switch. ═══ */
+  /* ═══ the glass look: flowers behind woven glass, partly in focus. ?look=pixel shows the earlier look, and nothing here applies to it. ═══ */
   #light, #far, #soft, #weave, #eyebrow, #sub { display: none; }
   body.glass { --t-poem: clamp(1.875rem, 1.2rem + 2.3vw, 3.375rem); font-family: 'Bricolage Grotesque', system-ui, sans-serif; background: #8fa58f; }
   .glass #light, .glass #far, .glass #soft, .glass #weave { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -146,7 +146,7 @@
   .glass #eyebrow { display: block; position: fixed; z-index: 4; left: var(--gx); top: var(--gy); font-size: .75rem; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--mist); }
   .glass .pl::before, .glass .pl::after { display: none; }
   .glass .pl { font-style: normal; font-weight: 600; letter-spacing: -.028em; line-height: 1.06; }
-  .glass #sub { display: block; position: fixed; z-index: 4; left: var(--gx); max-width: min(25em, calc(100vw - 48px)); font-size: clamp(1.0625rem, .95rem + .35vw, 1.25rem); line-height: 1.5; color: var(--mist); opacity: 0; transition: opacity 1.6s var(--ease); text-wrap: pretty; }
+  .glass #sub { display: block; position: fixed; z-index: 4; left: var(--gx); max-width: min(25em, calc(100vw - 48px)); font-size: clamp(1.0625rem, .95rem + .35vw, 1.25rem); line-height: 1.5; color: var(--mist); opacity: 0; transition: opacity 1.6s var(--ease); text-wrap: balance; }
   .glass #sub.on { opacity: 1; }
   .glass { --gx: clamp(24px, 6vw, 96px); --gy: clamp(30px, 9vh, 92px); }
   .glass #mist, .glass #whisper { font-style: normal; font-weight: 600; letter-spacing: -.02em; line-height: 1.12; }
@@ -168,13 +168,15 @@
   .glass #snd[aria-pressed="true"] { background: rgba(255,255,255,.85); }
   .glass #feel-note { color: #fffdf4; text-shadow: 0 1px 8px rgba(20,40,20,.7); }
   .glass[data-sky="night"] #feel textarea, .glass[data-sky="night"] #feel button { background: rgba(235,238,250,.72); }
-  @media (max-width: 600px) { .glass #panel { right: var(--gx); } .glass { --gx: 22px; --gy: 34px; } .glass #feel button { padding: 8px 13px; } .glass #feel-go { padding: 8px 18px !important; } }
+  @media (max-width: 600px) { .glass #panel { right: var(--gx); } .glass { --gx: 22px; --gy: 34px; } .glass #feel .row { gap: 6px; } .glass #feel button { padding: 8px 10px; font-size: .875rem; min-width: 38px; } .glass #feel-go { padding: 8px 14px !important; } }
+  /* a phone on its side: smaller words and a narrower box leave the right half to the flower */
+  @media (max-height: 500px) and (min-width: 601px) { body.glass { --t-poem: 1.5rem; } .glass { --gx: 32px; --gy: 18px; } .glass #panel { width: min(330px, 44vw); bottom: 12px; } .glass #feel textarea { min-height: 56px; padding: 10px 18px; } }
   /* the light behind the controls is already soft on a wide screen, so live blurring there would cost a lot and show nothing */
   @media (min-width: 601px) { .glass #feel textarea, .glass #feel button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
   @media (prefers-reduced-motion: reduce) { .glass #far { animation: none; } .glass #far { transform: scale(4); } }
 </style>
 </head>
-<body>
+<body class="glass">
 <div id="light" aria-hidden="true"></div>
 <canvas id="far" aria-hidden="true"></canvas>
 <canvas id="soft" aria-hidden="true"></canvas>
@@ -762,12 +764,15 @@ const SKIES = {
 const skyAt = hour => hour >= 20 || hour < 5 ? 'night' : hour >= 17 ? 'dusk' : hour >= 9 ? 'day' : 'dawn';
 const skyParam = new URLSearchParams(location.search).get('sky');
 let sky = null;
-const GLASS = new URLSearchParams(location.search).get('look') === 'glass';
+const GLASS = new URLSearchParams(location.search).get('look') !== 'pixel';      // ?look=pixel shows the earlier look
 if (GLASS) {
-  document.body.classList.add('glass');
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap'; l.onload = () => document.fonts.load('600 30px "Bricolage Grotesque"').then(settlePoem); document.head.appendChild(l);
+  if (document.fonts) document.fonts.load('600 30px "Bricolage Grotesque"').then(settlePoem, () => {});       // line breaks are measured, so measure again once the real letters arrive
   for (const k in SKIES) Object.assign(SKIES[k], SKIES[k].night ? { ink: '#f6f2e6', mist: '#ececf2' } : { ink: '#19201b', mist: '#28312a' });
+} else {
+  document.body.classList.remove('glass');
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;1,400&display=swap'; document.head.appendChild(l);
 }
+const TOPS = { dawn: '#ecd3b0', day: '#cfe0dc', dusk: '#e6c08c', night: '#232b4c' };       // the browser's own bar takes the colour of the sky
 const HOURS = { dawn: 'first light', day: 'clear day', dusk: 'golden hour', night: 'after dark' };
 function setSky() {
   const name = Object.hasOwn(SKIES, skyParam || '') ? skyParam : skyAt(new Date().getHours()), k = SKIES[name];
@@ -777,7 +782,7 @@ function setSky() {
   const st = document.documentElement.style, set = (n, v) => st.setProperty(n, v);
   set('--sky-top', k.top); set('--sky-mid', k.mid); set('--sky-warm', k.warm); set('--ink', k.ink); set('--mist', k.mist); set('--note', k.note);
   set('--ink-rgb', hex(k.ink).join(',')); set('--haze', k.haze.join(',')); set('--glass', k.night ? .09 : .22); set('color-scheme', k.night ? 'dark' : 'light');
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', k.top);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', GLASS ? TOPS[name] : k.top);
 }
 setSky(); setInterval(setSky, 60000);
 const LIFT_TO = 128;
@@ -1134,7 +1139,7 @@ function rebuild(restart = true) {
   endWalk();
   const { W, H } = state;
   const baseY = isMobile() ? H - 164 : H - Math.max(8, H * .02);
-  const density = isMobile() ? .6 : 1, cx = GLASS && W >= 900 ? W * .64 : W / 2;
+  const density = isMobile() ? .6 : 1, cx = !GLASS ? W / 2 : H <= 500 && W > 600 ? W * .72 : W >= 900 ? W * .64 : W / 2;
   const hScale = Math.min(1, W / 900);
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
   state.flowers = [];

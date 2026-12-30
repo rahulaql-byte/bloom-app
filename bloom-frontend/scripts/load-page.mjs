@@ -27,8 +27,8 @@ export function loadPage(file) {
     });
   };
   const sandbox = {
-    document: fake(), location: { search: '' }, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, setInterval: () => 0, addEventListener() {}, setTimeout, clearTimeout,
+    document: fake(), location: { search: process.env.LOOK ? `?look=${process.env.LOOK}` : '' }, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, getComputedStyle: () => fake(), setInterval: () => 0, addEventListener() {}, setTimeout, clearTimeout,
     URLSearchParams, console, Math, Float32Array, Float64Array, Uint32Array, Uint8ClampedArray, Map, Array, Object, JSON
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;

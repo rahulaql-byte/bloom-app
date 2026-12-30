@@ -66,6 +66,16 @@ class Privacy(unittest.TestCase):
         self.assertEqual(call("right", {"X-Cleanup-Token": "right"}), (200, False))
 
 
+class DatabaseAddress(unittest.TestCase):
+    def test_postgres_addresses_name_the_installed_driver(self):
+        for given in ("postgres://u:p@h/d?sslmode=require", "postgresql://u:p@h/d?sslmode=require", " postgresql://u:p@h/d?sslmode=require\n"):
+            self.assertEqual(bloom.database_url(given), "postgresql+psycopg2://u:p@h/d?sslmode=require")
+
+    def test_missing_or_empty_falls_back_to_a_local_file(self):
+        for given in (None, "", "  "):
+            self.assertTrue(bloom.database_url(given).startswith("sqlite:///"))
+
+
 def tearDownModule():
     with bloom.app.app_context():
         bloom.db.session.remove()

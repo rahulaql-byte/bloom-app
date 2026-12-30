@@ -39,15 +39,20 @@ app = Flask(__name__)
 
 # ── Database ─────────────────────────────────────────────────────────────────
 
-_db_url = os.environ.get(
-    "DATABASE_URL",
-    "sqlite:///" + os.path.join(os.path.dirname(os.path.abspath(__file__)), "bloom.db"),
-)
-# Neon / Railway hand back the legacy postgres:// scheme; SQLAlchemy needs postgresql://
-if _db_url.startswith("postgres://"):
-    _db_url = _db_url.replace("postgres://", "postgresql://", 1)
+def database_url(value):
+    """The address SQLAlchemy should use. Hosts hand out postgres:// or postgresql://; the driver is named because its default differs between versions."""
+    value = (value or "").strip()
+    if not value:  # local file: fine on a laptop, but on a host like Render it is wiped on every restart
+        return "sqlite:///" + os.path.join(os.path.dirname(os.path.abspath(__file__)), "bloom.db")
+    for scheme in ("postgres://", "postgresql://"):
+        if value.startswith(scheme):
+            return "postgresql+psycopg2://" + value[len(scheme):]
+    return value
 
-app.config["SQLALCHEMY_DATABASE_URI"] = _db_url
+
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url(os.environ.get("DATABASE_URL"))
+# A hosted database drops idle connections when it goes to sleep, so each one is checked before it is used.
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 300}
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db = SQLAlchemy(app)
@@ -144,7 +149,12 @@ class Flower(db.Model):
 
 # Create tables on first run (SQLite locally; Neon in prod handles migrations)
 with app.app_context():
-    db.create_all()
+    try:
+        db.create_all()
+    except Exception:  # two workers starting on an empty database can both try; carry on if the other one made the table
+        db.session.rollback()
+        if not inspect(db.engine).has_table("flowers"):
+            raise
 
     # create_all() never alters an existing table, so add the new nullable column once if it is missing (idempotent).
     try:

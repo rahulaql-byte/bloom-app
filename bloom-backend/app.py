@@ -31,7 +31,7 @@ from sqlalchemy import inspect, text
 
 from ai_pipeline import generate_flower_image, generate_haiku
 from classifier import classify_emotion
-from flower_spec import generate_flower_spec
+from flower_spec import generate_flower_spec, generate_open_flower
 
 # ── App setup ────────────────────────────────────────────────────────────────
 
@@ -250,7 +250,9 @@ def create_bloom_v2():
 
     # Stage 2: the model reads the person's words and the poem, and describes the flower
     try:
-        spec = generate_flower_spec(emotion_text, haiku)
+        # "open": the model shapes the flower itself, with no species or emotion guide. Anything else is the guided flower.
+        is_open = data.get("flower_mode") == "open"
+        spec = (generate_open_flower if is_open else generate_flower_spec)(emotion_text, haiku)
     except Exception as exc:
         app.logger.error("Flower spec generation failed: %s", exc)
         return jsonify({"error": f"Flower spec generation failed: {exc}"}), 502
@@ -258,7 +260,7 @@ def create_bloom_v2():
     flower = Flower(
         emotion_text     = emotion_text,
         haiku            = haiku,
-        emotion_type     = classify_emotion(f"{emotion_text} {haiku}"),
+        emotion_type     = "" if is_open else classify_emotion(f"{emotion_text} {haiku}"),  # an open flower is not given a label
         flower_image_url = "",  # no image in this flow; the pixel renderer draws the flower from the spec
         max_age_hours    = max_age_hours,
         position_x       = random.uniform(-10, 10),

@@ -9,10 +9,12 @@ The system prompt lives in prompts/flower_spec_system.txt and is shared with the
 bloom-frontend/scripts/spec-lab.mjs, so the lab and production can never drift apart.
 """
 
+import hashlib
 import json
 import os
 import random
 import re
+from datetime import datetime, timezone
 from functools import lru_cache
 
 import replicate
@@ -202,3 +204,103 @@ def generate_flower_spec(emotion_text: str, poem_text: str) -> dict:
                 "Reply again with ONLY the JSON object, using exactly the species ids and fields described."
             )
     raise RuntimeError(f"Flower spec generation failed: {last_error}")
+
+
+# ── The open flower ──────────────────────────────────────────────────────────
+# Nothing here says which form or colour goes with which feeling, and no species is offered. The model sees only the
+# person's words (not the poem, whose style is ours) and sets the numbers the renderer draws with.
+# An incomplete answer is refused, never filled in, so whatever is drawn was chosen by the model.
+
+_OPEN_PROMPT_PATH = os.path.join(os.path.dirname(_PROMPT_PATH), "flower_open_system.txt")
+_OPEN_TEMPERATURE = 1.0
+_LAYER_FIELDS = ("length", "width", "widest", "point", "openness", "curl", "notch")
+_COLOUR_ROLES = {"petalTip": "primary", "petalBase": "secondary", "petalEdge": "surreal", "stem": "stem", "heart": "centre"}
+
+
+@lru_cache(maxsize=1)
+def _open_prompt() -> str:
+    with open(_OPEN_PROMPT_PATH, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _call_open(prompt: str) -> str:
+    output = replicate.run(
+        _MODEL,
+        input={"prompt": prompt, "system_prompt": _open_prompt(), "temperature": _OPEN_TEMPERATURE, "top_p": 0.95, "max_tokens": 1500},
+    )
+    return "".join(output).strip()
+
+
+def _need(box, key, lo, hi, where, whole=False):
+    """A number the model must have given. Out-of-range is held at the limit; missing is an error."""
+    v = box.get(key) if isinstance(box, dict) else None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        n = float("nan")
+    if n != n or isinstance(v, bool):
+        raise ValueError(f"{where}.{key} is missing or not a number")
+    n = max(lo, min(hi, n))
+    return int(round(n)) if whole else round(n, 3)
+
+
+def sanitize_open(parsed: dict, poem_lines: list[str]) -> dict:
+    """Check the model's own form and pass it on. Raises ValueError if any part of it is missing."""
+    fl = parsed.get("flower") if isinstance(parsed, dict) else None
+    if not isinstance(fl, dict):
+        raise ValueError("flower is missing")
+    rings = fl.get("layers")
+    if not isinstance(rings, list) or not rings:
+        raise ValueError("flower.layers is missing")
+    layers = []
+    for i, ring in enumerate(rings[:5]):
+        layer = {"petals": _need(ring, "petals", 1, 34, f"layers[{i}]", whole=True)}
+        layer.update({k: _need(ring, k, 0, 1, f"layers[{i}]") for k in _LAYER_FIELDS})
+        layers.append(layer)
+    colours, palette = fl.get("colours"), {}
+    for theirs, ours in _COLOUR_ROLES.items():
+        c = colours.get(theirs) if isinstance(colours, dict) else None
+        if not isinstance(c, str) or not _HEX.match(c):
+            raise ValueError(f"colours.{theirs} is missing or not a six-digit hex colour")
+        palette[ours] = c.lower()
+    return {
+        "schema": SCHEMA,
+        "seed": random.randint(1, 2_000_000_000),
+        "interpretation": {"summary": _text(parsed.get("reading"), 400)},
+        "flower": {
+            "form": {
+                "layers": layers,
+                "heart": {"size": _need(fl.get("heart"), "size", 0, 1, "heart"), "threads": _need(fl.get("heart"), "threads", 0, 30, "heart", whole=True)},
+                "leaves": {"count": _need(fl.get("leaves"), "count", 0, 3, "leaves", whole=True),
+                           "length": _need(fl.get("leaves"), "length", 0, 1, "leaves"), "width": _need(fl.get("leaves"), "width", 0, 1, "leaves")},
+                "stem": {"height": _need(fl.get("stem"), "height", 0, 1, "stem"), "lean": _need(fl.get("stem"), "lean", -1, 1, "stem")},
+                "facing": _need(fl, "facing", 0, 1, "flower"),
+                "irregularity": _need(fl, "irregularity", 0, 1, "flower"),
+            },
+            "intensity": _need(fl, "scale", 0, 1, "flower"),
+            "palette": palette,
+        },
+        "poem": {"form": "haiku", "lines": poem_lines},
+        "rationale": _text(parsed.get("why"), 400),
+    }
+
+
+def generate_open_flower(emotion_text: str, poem_text: str) -> dict:
+    """Let the model shape a flower from the words alone. One retry. How it was made is kept with it, privately, for research."""
+    poem_lines = [ln.strip() for ln in poem_text.splitlines() if ln.strip()][:6]
+    base = f"They wrote:\n{json.dumps(emotion_text, ensure_ascii=False)}"
+    prompt, refused = base, []
+    for _attempt in range(2):
+        raw = _call_open(prompt)
+        try:
+            spec = sanitize_open(extract_json(raw), poem_lines)
+        except (ValueError, json.JSONDecodeError) as exc:
+            refused.append({"problem": str(exc), "reply": raw[:6000]})
+            prompt = f"{base}\n\nYour previous reply could not be used ({exc}). Reply again with the complete JSON object only."
+            continue
+        spec["made"] = {
+            "mode": "open", "model": _MODEL, "temperature": _OPEN_TEMPERATURE, "prompt_sha256": hashlib.sha256(_open_prompt().encode()).hexdigest(),
+            "at": datetime.now(timezone.utc).isoformat(), "reply": raw[:6000], "refused": refused,
+        }
+        return spec
+    raise RuntimeError(f"Open flower generation failed: {refused[-1]['problem']}")

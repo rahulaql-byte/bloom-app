@@ -5,9 +5,10 @@ Results go to bloom-backend/compare-out/, with a page where you choose favourite
 
 Run from bloom-backend (needs REPLICATE_API_TOKEN in .env; it is never printed or saved):
     python tools/compare_models.py --dry-run       made-up answers, no key, no cost
-    python tools/compare_models.py --n 2           try two sentences first
-    python tools/compare_models.py                 all twelve
-    python tools/compare_models.py --models meta/meta-llama-3-70b-instruct,owner/name
+    python tools/compare_models.py                 the small run: today's model, 3 sentences, guided and open flowers (12 calls)
+    python tools/compare_models.py --n 12          the same with every sentence
+    python tools/compare_models.py --models all --prompts current,new --n 12      everything (384 calls)
+"guided" is the flower with species and an emotion guide; "open" is the one the model shapes by itself.
 Finished answers are kept, so running it again only fills in what is missing.
 """
 
@@ -103,6 +104,12 @@ def pretend(model: str, prompt: str, system: str = "", temperature: float = 0.7,
     if short:
         return "made-up line one\na made-up second line here\nmade-up line three"
     colour = lambda: "#%06x" % rnd.randrange(0x303030, 0xE0E0E0)  # noqa: E731
+    if system == flower_spec._open_prompt():
+        n = lambda: round(rnd.random(), 2)  # noqa: E731
+        return json.dumps({"reading": "Made-up reading.", "why": "Made-up.", "flower": {
+            "layers": [{"petals": rnd.randint(1, 20), **{k: n() for k in flower_spec._LAYER_FIELDS}} for _ in range(rnd.randint(1, 4))],
+            "heart": {"size": n(), "threads": rnd.randint(0, 30)}, "leaves": {"count": rnd.randint(0, 3), "length": n(), "width": n()},
+            "stem": {"height": n(), "lean": n() * 2 - 1}, "facing": n(), "irregularity": n(), "scale": n(), "colours": {k: colour() for k in flower_spec._COLOUR_ROLES}}})
     return json.dumps({
         "interpretation": {"summary": "Made-up reading.", "emotions": [{"name": "made-up", "weight": 1}], "valence": 0, "arousal": 0.4, "imagery": ["none"]},
         "flower": {"species": rnd.choice(flower_spec.SPECIES), "intensity": 0.6, "traits": {"openness": 0.6, "fragility": 0.4, "tension": 0.4},
@@ -126,13 +133,17 @@ def clean(raw: str) -> list[str]:
     return [ln.strip().strip('"\u201c\u201d*').strip() for ln in raw.splitlines() if ln.strip()][:6]
 
 
-def make(call, model: str, which: str, words: str) -> dict:
+def make(call, model: str, which: str, kind: str, words: str) -> dict:
     started = time.time()
     poem = clean(call(model, PROMPTS[which].replace("{emotion_text}", words), short=True))
     poem_seconds = time.time() - started
     job.model = model
-    spec = flower_spec.generate_flower_spec(words, "\n".join(poem))
-    return {"model": model, "prompt": which, "words": words, "poem": poem, "spec": spec,
+    if kind == "open":
+        spec = flower_spec.generate_open_flower(words, "\n".join(poem))
+        spec["made"]["model"] = model
+    else:
+        spec = flower_spec.generate_flower_spec(words, "\n".join(poem))
+    return {"model": model, "prompt": which, "kind": kind, "words": words, "poem": poem, "spec": spec,
             "seconds": [round(poem_seconds, 1), round(time.time() - started - poem_seconds, 1)]}
 
 
@@ -143,9 +154,9 @@ def report(results: list[dict], out: Path, dry: bool) -> Path:
         random.Random(words).shuffle(cards)
         if cards:
             cases.append({"words": words, "hidden": hidden, "cards": [{
-                "poem": r["poem"], "who": f'{r["model"]} \u00b7 {r["prompt"]} prompt' + (" (live today)" if r["model"] == LIVE and r["prompt"] == "current" else ""),
+                "poem": r["poem"], "who": f'{r["model"]} \u00b7 {r["prompt"]} poem prompt \u00b7 {r["kind"]} flower' + (" (live today)" if (r["model"], r["prompt"], r["kind"]) == (LIVE, "current", "guided") else ""),
                 "spec": {k: r["spec"][k] for k in ("schema", "seed", "flower", "poem")}, "read": r["spec"]["interpretation"]["summary"], "why": r["spec"]["rationale"],
-                "species": r["spec"]["flower"]["species"], "seconds": r["seconds"], "stock": sorted({m.group(0).lower() for m in STOCK.finditer(" ".join(r["poem"]))}),
+                "species": r["spec"]["flower"].get("species", "its own form"), "seconds": r["seconds"], "stock": sorted({m.group(0).lower() for m in STOCK.finditer(" ".join(r["poem"]))}),
                 "lines": len(r["poem"])} for r in cards]})
     data = json.dumps(cases, ensure_ascii=False).replace("<", "\\u003c")
     page = os.path.relpath(ROOT.parent / "bloom-frontend" / "index.html", out).replace(os.sep, "/")
@@ -192,27 +203,34 @@ draw()</script></html>"""
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--n", type=int, default=len(CASES), help="how many sentences")
-    ap.add_argument("--models", default=",".join(MODELS))
+    ap.add_argument("--n", type=int, default=3, help="how many of the 12 sentences")
+    ap.add_argument("--models", default=LIVE, help='names on Replicate, or "all" for the built-in list')
+    ap.add_argument("--prompts", default="current", help="current, new")
+    ap.add_argument("--flowers", default="guided,open", help="guided, open")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     if not a.dry_run and not os.environ.get("REPLICATE_API_TOKEN"):
         print("REPLICATE_API_TOKEN is missing. Add it to bloom-backend/.env and run this again.")
         return 1
     call = pretend if a.dry_run else ask
-    models = [m.strip() for m in a.models.split(",") if m.strip()]
+    split = lambda text: [x.strip() for x in text.split(",") if x.strip()]  # noqa: E731
+    models, prompts, kinds = MODELS if a.models == "all" else split(a.models), split(a.prompts), split(a.flowers)
+    if set(prompts) - set(PROMPTS) or set(kinds) - {"guided", "open"}:
+        ap.error("--prompts takes current,new and --flowers takes guided,open")
     if not a.dry_run:
         models = [m for m in models if find(m)]
     flower_spec._call_model = lambda prompt: call(job.model, prompt, system=flower_spec._system_prompt(), temperature=0.8)
 
+    flower_spec._call_open = lambda prompt: call(job.model, prompt, system=flower_spec._open_prompt(), temperature=flower_spec._OPEN_TEMPERATURE)
+
     out = (a.out or ROOT / "compare-out" / ("dry-run" if a.dry_run else "real")).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    todo = [(m, p, w) for w, _ in CASES[: a.n] for m in models for p in PROMPTS]
-    print(f"{len(todo)} poems and flowers: {len(models)} models x {len(PROMPTS)} prompts x {min(a.n, len(CASES))} sentences")
+    todo = [(m, p, k, w) for w, _ in CASES[: a.n] for m in models for p in prompts for k in kinds]
+    print(f"{len(todo)} poems and flowers, about {2 * len(todo)} model calls (fewer if some are already done)")
     done, failed = [], []
 
     def one(t):
-        name = hashlib.sha1("|".join((t[0], PROMPTS[t[1]], t[2])).encode()).hexdigest()[:16]
+        name = hashlib.sha1("|".join((t[0], PROMPTS[t[1]], t[2], flower_spec._open_prompt() if t[2] == "open" else flower_spec._system_prompt(), t[3])).encode()).hexdigest()[:16]
         kept = out / f"{name}.json"
         if kept.exists():
             return json.loads(kept.read_text(encoding="utf-8"))
@@ -226,7 +244,7 @@ def main() -> int:
                 done.append(f.result())
             except Exception as exc:
                 failed.append(t)
-                print(f"  failed: {t[0]} / {t[1]} / {t[2][:40]}: {str(exc)[:160]}")
+                print(f"  failed: {t[0]} / {t[1]} / {t[2]} / {t[3][:40]}: {str(exc)[:160]}")
             print(f"\r{len(done) + len(failed)} of {len(todo)}", end="", flush=True)
     print(f"\n{len(done)} finished, {len(failed)} failed")
     if done:

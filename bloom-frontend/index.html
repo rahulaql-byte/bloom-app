@@ -266,6 +266,13 @@ const prof = {
   point:  u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 0.85) * (1 - u * 0.1),
   broad:  u => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.55)), 0.55)
 };
+/* a petal outline from two numbers instead of a named one: where it is widest (0..1 along it) and how pointed it is (0..1) */
+const outlines = new Map();
+function outline(L) {
+  if (!L.shape) return prof[L.prof];
+  const key = L.shape.join(); if (!outlines.has(key)) { const [widest, point] = L.shape, e = Math.log(.5) / Math.log(widest), p = .42 + point * 1.1; outlines.set(key, u => Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, e))), p)); }
+  return outlines.get(key);
+}
 const SPECIES = {
   sunflower: { layers: [{ n: 21, len: 74, wid: 15, open: 1.38, curl: .25, prof: 'narrow', off: 0 }, { n: 21, len: 66, wid: 14, open: 1.22, curl: .25, prof: 'narrow', off: .5 }], disc: { r: 34, dens: 1.6, rays: 0 }, leaf: { len: 110, wid: 48 }, tilt: .85 },
   peony:     { layers: [{ n: 8, len: 80, wid: 50, open: 1.1, curl: .45, prof: 'round', off: 0 }, { n: 8, len: 68, wid: 48, open: .85, curl: .5, prof: 'round', off: .5 }, { n: 7, len: 54, wid: 42, open: .6, curl: .55, prof: 'round', off: .2 }, { n: 6, len: 38, wid: 34, open: .35, curl: .5, prof: 'round', off: .7 }], disc: { r: 8, dens: 1.2, rays: 0 }, leaf: { len: 100, wid: 42 }, tilt: .7 },
@@ -320,6 +327,19 @@ function deepenForSky(hexStr, target, warn, label) {
   warn(`${label}: ${hexStr} was too close to the sky (contrast ${contrastVsSky(rgb0).toFixed(2)}), deepened to ${out}`);
   return out;
 }
+/* An open form: the AI's own numbers (0..1) for every part, with no species behind them. Only the units change here. */
+function formAnatomy(form, warn) {
+  const box = v => v && typeof v === 'object' ? v : {}, part = (o, k, lo, hi, d, lb) => lo + (hi - lo) * num(box(o)[k], 0, 1, d, warn, lb + '.' + k);
+  const rings = Array.isArray(form.layers) && form.layers.length ? form.layers.slice(0, 5) : [{}];
+  const layers = rings.map((L, i) => { const lb = `form.layers[${i}]`;
+    return { n: Math.round(num(box(L).petals, 1, 34, 6, warn, lb + '.petals')), len: part(L, 'length', 22, 96, .5, lb), wid: part(L, 'width', 5, 68, .5, lb), open: part(L, 'openness', .1, 1.5, .5, lb),
+             curl: part(L, 'curl', 0, 1, 0, lb), prof: 'oval', shape: [part(L, 'widest', .2, .82, .5, lb), part(L, 'point', 0, 1, .5, lb)], off: i % 2 * .5, notch: part(L, 'notch', 0, .5, 0, lb) }; });
+  const rays = Math.round(num(box(form.heart).threads, 0, 30, 0, warn, 'form.heart.threads')), r = part(form.heart, 'size', 0, 36, .3, 'form.heart');
+  return { layers, disc: { r: rays ? Math.max(4, r) : r < 1.5 ? 0 : r, dens: 1.4, rays },
+           leaf: { len: part(form.leaves, 'length', 30, 140, .5, 'form.leaves'), wid: part(form.leaves, 'width', 9, 74, .5, 'form.leaves'), count: Math.round(num(box(form.leaves).count, 0, 3, 3, warn, 'form.leaves.count')) },
+           tilt: part(form, 'facing', .4, 1.15, .6, 'form'), irregular: part(form, 'irregularity', 0, 1, .1, 'form'),
+           stem: { height: part(form.stem, 'height', 0, 1, .6, 'form.stem'), lean: num(box(form.stem).lean, -1, 1, 0, warn, 'form.stem.lean') } };
+}
 function resolveSpec(input, opts = {}) {
   const warnings = [], warn = m => warnings.push(m);
   let src = input;
@@ -328,13 +348,14 @@ function resolveSpec(input, opts = {}) {
   if (src.schema && src.schema !== SCHEMA) warn(`unknown schema "${src.schema}", reading it as ${SCHEMA}`);
   const fl = src.flower && typeof src.flower === 'object' ? src.flower : {};
 
-  let species = fl.species;
+  const own = fl.form && typeof fl.form === 'object' ? formAnatomy(fl.form, warn) : null;
+  let species = own ? 'peony' : fl.species;            // an open form uses none of this; it only keeps the code below on one path
   if (!SPECIES[species]) { if (species !== undefined) warn(`unknown species "${species}", using peony`); species = 'peony'; }
   const base = deepCopy(SPECIES[species]);
   const ov = fl.anatomyOverrides && typeof fl.anatomyOverrides === 'object' ? fl.anatomyOverrides : {};
 
-  let layers = base.layers;
-  if (Array.isArray(ov.layers) && ov.layers.length) {
+  let layers = own ? own.layers : base.layers;
+  if (!own && Array.isArray(ov.layers) && ov.layers.length) {
     if (ov.layers.length > 6) warn('layers: more than 6, extra layers ignored');
     layers = ov.layers.slice(0, 6).map((L, i) => {
       L = L && typeof L === 'object' ? L : {};
@@ -372,7 +393,7 @@ function resolveSpec(input, opts = {}) {
     if (typeof pv === 'string' && HEX.test(pv)) palette[key] = pv;
     else { if (pIn[key] !== undefined) warn(`palette.${key}: "${pIn[key]}" is not a #rrggbb colour, using ${dp[key]}`); palette[key] = dp[key]; }
   }
-  if (opts.legibility) { palette.primary = deepenForSky(palette.primary, 1.35, warn, 'palette.primary'); palette.secondary = deepenForSky(palette.secondary, 1.22, warn, 'palette.secondary');
+  if (opts.legibility && !own) { palette.primary = deepenForSky(palette.primary, 1.35, warn, 'palette.primary'); palette.secondary = deepenForSky(palette.secondary, 1.22, warn, 'palette.secondary');
     // stems and leaves are the quiet part of the picture: keep them dusty, never a bright cartoon green
     const [sh, ss, sl] = rgb2hsl(hex(palette.stem)), ss2 = Math.min(ss, .42), sl2 = Math.max(.22, Math.min(sl, .45));
     // tint the stem a quarter of the way toward the petals' hue, so every flower's greens belong to its own palette
@@ -385,7 +406,7 @@ function resolveSpec(input, opts = {}) {
 
   // optional high-level traits (0..1) from the interpreter. They bend the anatomy in a bounded way; absent traits change nothing.
   //   openness: how far the petals fling open   fragility: thinner petals   tension: stiffer, less curl
-  if (fl.traits && typeof fl.traits === 'object') {
+  if (!own && fl.traits && typeof fl.traits === 'object') {
     const tr = { openness: num(fl.traits.openness, 0, 1, .6, warn, 'traits.openness'),
                  fragility: num(fl.traits.fragility, 0, 1, .375, warn, 'traits.fragility'),
                  tension: num(fl.traits.tension, 0, 1, .5, warn, 'traits.tension') };
@@ -396,7 +417,7 @@ function resolveSpec(input, opts = {}) {
   let densityScale;
   if (area > AREA_CAP) { densityScale = Math.max(.02, AREA_CAP / area); warn('petal area is very large; particle density reduced to ' + Math.round(densityScale * 100) + '%'); }
   const spec = { ...src, schema: SCHEMA, seed,
-    flower: { ...fl, species, intensity, palette, anatomy: { layers, disc, leaf, tilt, cluster: !!base.cluster } } };
+    flower: { ...fl, species: own ? undefined : species, intensity, palette, anatomy: own ? { ...own, cluster: false } : { layers, disc, leaf, tilt, cluster: !!base.cluster } } };
   if (densityScale) spec.flower.densityScale = densityScale; else delete spec.flower.densityScale;
   return { spec, warnings };
 }
@@ -434,10 +455,10 @@ class Flower {
     const E = this.spec.flower.palette, S = this.spec.flower.anatomy;
     const k = this.scaleK * (1.05 + this.intensity * 0.6);                  // head scale grows with intensity
     this.k = k;
-    const stemH = this.H * (0.42 + this.intensity * 0.3) * this.scaleK;     // 42%–72% of viewport
+    const stemH = this.H * (0.42 + (S.stem ? S.stem.height : this.intensity) * 0.3) * this.scaleK;     // 42%–72% of viewport
     this.stemH = stemH;
     // stem bezier (final shape)
-    const lean = (rnd() - .5) * 90 * this.scaleK;
+    let lean = (rnd() - .5) * 90 * this.scaleK; if (S.stem) lean = S.stem.lean * 150 * this.scaleK;
     const P = [[0, 0], [lean * .5, -stemH * .33], [-lean * .8 + (rnd() - .5) * 30, -stemH * .68], [lean * .35, -stemH]];
     this.P = P;
     const bz = u => { const a = 1 - u; return [a * a * a * P[0][0] + 3 * a * a * u * P[1][0] + 3 * a * u * u * P[2][0] + u * u * u * P[3][0], a * a * a * P[0][1] + 3 * a * a * u * P[1][1] + 3 * a * u * u * P[2][1] + u * u * u * P[3][1]]; };
@@ -458,7 +479,7 @@ class Flower {
     }
     /* leaves — two, alternate, with midrib */
     this.leaves = [];
-    [[.3, -1], [.56, 1], [.15, 1]].forEach(([ua, side], li) => {
+    [[.3, -1], [.56, 1], [.15, 1]].slice(0, S.leaf.count ?? 3).forEach(([ua, side], li) => {
       const [ax, ay] = bz(ua), [tx, ty] = bzt(ua);
       const len = S.leaf.len * this.scaleK * (0.8 + this.intensity * .3) * [1, .85, .55][li], wid = S.leaf.wid * this.scaleK * (0.8 + this.intensity * .3) * [1, .85, .55][li];
       const ang = Math.atan2(ty, tx) + side * (.7 + rnd() * .3);           // angle away from stem
@@ -477,12 +498,14 @@ class Flower {
     /* head: petals */
     this.petals = [];
     let pid = 0;
+    const rndOwn = mulberry((this.seed ^ 0x2c1b3c6d) >>> 0), odd = S.irregular || 0;      // its own random stream, so named flowers are untouched
     S.layers.forEach((L, li) => {
-      const profF = prof[L.prof];
+      const profF = outline(L);
       const nPetals = Math.round(L.n + this.intensity * Math.ceil(L.n * .15));
       for (let n = 0; n < nPetals; n++) {
         const th = (n + L.off + (rnd() - .5) * .12) / nPetals * TAU;
         const pet = { th, len: L.len * k * (0.94 + rnd() * .12), wid: L.wid * k * (L.prof === 'narrow' ? 1 : 1.1) * (0.92 + rnd() * .16), open: L.open * (0.92 + rnd() * .16), curl: L.curl, layer: li, nLayers: S.layers.length, idx: pid++, twist: (rnd() - .5) * .3, notch: L.notch || 0, florets: L.florets || 0 };
+        if (odd) { const v = a => 1 + (rndOwn() * 2 - 1) * a * odd; pet.th += (rndOwn() - .5) * odd * 3.2 / nPetals; pet.len *= v(.5); pet.wid *= v(.4); pet.open = clamp(pet.open * v(.45), .05, 1.6); pet.curl = clamp(pet.curl + (rndOwn() - .5) * odd * .6); pet.twist += (rndOwn() - .5) * odd * .8; }
         this.petals.push(pet);
         const cnt = Math.round(pet.len * pet.wid * (S.cluster ? .26 : .2) * D);
         for (let i = 0; i < cnt; i++) {
@@ -551,7 +574,7 @@ class Flower {
   /* where the head is at a given age (the neck bows as it wilts), and how far the open petals reach */
   headAt(age = 0) {
     const w = smooth((age - AGE.ageing) / (AGE.dissolve - AGE.ageing));
-    const R = (Math.max(...this.spec.flower.anatomy.layers.map(L => L.len * Math.sin(Math.min(L.open, 1.4)))) + 6) * this.k;
+    const R = (Math.max(...this.spec.flower.anatomy.layers.map(L => L.len * Math.max(Math.sin(Math.min(L.open, 1.4)), L.shape ? Math.cos(L.open) * .95 : 0))) + 6) * this.k;
     return { x: this.x + this.tipX + this.droopDir * w * this.stemH * .14, y: this.baseY + this.tipY + w * this.stemH * .09, R };
   }
 
@@ -772,6 +795,7 @@ if (GLASS) {
   document.body.classList.remove('glass');
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;1,400&display=swap'; document.head.appendChild(l);
 }
+const OPEN_FORM = new URLSearchParams(location.search).get('form') === 'open';       // ?form=open: the AI shapes the flower itself, with no species or emotion guide
 const TOPS = { dawn: '#ecd3b0', day: '#cfe0dc', dusk: '#e6c08c', night: '#232b4c' };       // the browser's own bar takes the colour of the sky
 const HOURS = { dawn: 'first light', day: 'clear day', dusk: 'golden hour', night: 'after dark' };
 function setSky() {
@@ -1189,7 +1213,7 @@ function silkOf(f) {
   });
   const c1 = hex(E.primary), c2 = hex(E.secondary), cs = hex(E.surreal), cSep = shiftHue(stem, .02, 0, .04), layers = f.spec.flower.anatomy.layers;
   for (const pet of f.petals) {
-    const sep = pet.layer < 0, width = sep ? prof.point : prof[layers[pet.layer].prof], q = piece(sep ? 'sepal' : 'petal', { pet });
+    const sep = pet.layer < 0, width = sep ? prof.point : outline(layers[pet.layer]), q = piece(sep ? 'sepal' : 'petal', { pet });
     for (let i = 0; i <= ROWS; i++) {
       const u = i / ROWS, hw = width(Math.min(u, .985)), end = i === ROWS && pet.notch ? 1 - pet.notch * .4 : u;
       for (const [side, v] of [['L', -hw], ['M', 0], ['R', hw]]) {
@@ -1223,7 +1247,7 @@ function growSilk(f, k, t) {
     }
   }
   function reshape(q, lim) {
-    const last = q.L.length - 1, wide = q.kind === 'petal' && prof[layers[q.pet.layer].prof];
+    const last = q.L.length - 1, wide = q.kind === 'petal' && outline(layers[q.pet.layer]);
     for (const side of ['L', 'M', 'R']) q[side].forEach((id, i) => {
       const v = k.verts[id]; if (v.home === undefined) v.home = v.u;
       const u = v.u = v.home * lim;
@@ -1500,7 +1524,7 @@ function layoutGarden() {
   for (const f of [...state.flowers].sort((a, b) => a.x - b.x)) {              // left to right, so Tab walks through the garden
     const it = f.item, b = document.createElement('button');
     b.type = 'button'; b.style.zIndex = 1 + Math.round(f.near * 100);
-    b.setAttribute('aria-label', 'Open this flower: ' + (itemLines(it).join(', ') || f.spec.flower.species));
+    b.setAttribute('aria-label', 'Open this flower: ' + (itemLines(it).join(', ') || f.spec.flower.species || 'no poem'));
     let wasChosen = true;
     b.onpointerenter = e => { if (e.pointerType !== 'touch') choose(it); };
     b.onpointerleave = e => { if (e.pointerType !== 'touch' && garden.chosen === it) choose(null); };
@@ -1867,7 +1891,7 @@ async function callApi(path, options, status) {
   } finally { clearTimeout(slow); clearTimeout(kill); }
 }
 const plantRequest = text => callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId() }) });
+  body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId(), ...(OPEN_FORM ? { flower_mode: 'open' } : {}) }) });
 const plantError = e => e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?';
 async function growFromFeeling(text) {
   text = (text || '').trim();

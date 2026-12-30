@@ -150,7 +150,7 @@ def make_flower(model: str, which: str, kind: str, words: str, poem: list[str]) 
     return {"model": model, "prompt": which, "kind": kind, "words": words, "poem": poem, "spec": spec}
 
 
-def report(results: list[dict], sentences: list[str], out: Path, dry: bool) -> Path:
+def report(results: list[dict], missing: list[tuple], sentences: list[str], out: Path, dry: bool) -> Path:
     cases = []
     for words in sentences:
         mine = [r for r in results if r["words"] == words]
@@ -161,7 +161,7 @@ def report(results: list[dict], sentences: list[str], out: Path, dry: bool) -> P
         random.Random(words).shuffle(flowers)
         random.Random(words).shuffle(poems)
         if mine:
-            cases.append({"words": words, "flowers": flowers, "poems": poems})
+            cases.append({"words": words, "flowers": flowers, "poems": poems, "missing": [why for w, why in missing if w == words]})
     data = json.dumps(cases, ensure_ascii=False).replace("<", "\\u003c")
     page = os.path.relpath(ROOT.parent / "bloom-frontend" / "index.html", out).replace(os.sep, "/")
     notice = "<p class=dry>Dry run: every poem and flower here is made up. It only shows that the page works.</p>" if dry else ""
@@ -187,20 +187,20 @@ let i=0,S={meant:{},how:{}};try{S=Object.assign(S,JSON.parse(localStorage[KEY]||
 const app=document.getElementById("app"),save=()=>{try{localStorage[KEY]=JSON.stringify(S)}catch(e){}},el=(t,p={},...k)=>{const n=Object.assign(document.createElement(t),p);n.append(...k);return n};
 const id=(c,x)=>c.words+"|"+x.id,go=n=>{i=n;draw();scrollTo(0,0)},said=c=>el("h1",{textContent:"\u201c"+c.words+"\u201d"}),lines=x=>el("p",{className:"p"},...x.poem.map(l=>el("span",{textContent:l}))),note=t=>el("p",{className:"r",textContent:t});
 function rate(c,x){const n=el("nav",{ariaLabel:"How close is this to what you meant?"});HOW.forEach((h,k)=>{const b=el("button",{textContent:h,onclick:()=>{const v=id(c,x);S.how[v]=S.how[v]===k?undefined:k;save();[...n.children].forEach((q,m)=>q.setAttribute("aria-pressed",S.how[v]===m))}});b.setAttribute("aria-pressed",S.how[id(c,x)]===k);n.append(b)});return n}
-const flower=(x,n)=>el("div",{className:"f"},el("iframe",{loading:"lazy",title:"Flower "+n,src:PAGE+"?look=glass&t=30&sky=day&bare=1&spec="+encodeURIComponent(JSON.stringify(x.spec))}));
+const flower=(x,n)=>el("div",{className:"f"},el("iframe",{loading:"lazy",title:"Flower "+n,src:PAGE+"?look=glass&t=30&sky=day&bare=1&life=864000&spec="+encodeURIComponent(JSON.stringify(x.spec))}));
 function draw(){
  if(i>=D.length)return end();const c=D[i];app.replaceChildren(note(`Sentence ${i+1} of ${D.length}`),said(c));
  if(!S.meant[c.words]){const t=el("textarea",{id:"meant"}),b=el("button",{className:"go",textContent:"Show the flowers",disabled:true,onclick:()=>{S.meant[c.words]=t.value.trim();save();go(i)}});t.oninput=()=>b.disabled=!t.value.trim();
   app.append(el("label",{htmlFor:"meant",textContent:"Before you see anything: what did you mean by this?"}),t,note("This stays in this browser. It is not sent to anyone."),el("p"),el("nav",{},el("button",{textContent:"Back",disabled:!i,onclick:()=>go(i-1)}),b));return}
  const f=el("div",{className:"g"}),p=el("div",{className:"g"});
- c.flowers.forEach((x,n)=>f.append(el("article",{},flower(x,n+1),el("div",{className:"t"},rate(c,x)))));c.poems.forEach(x=>p.append(el("article",{},el("div",{className:"t"},lines(x),rate(c,x)))));
+ c.flowers.forEach((x,n)=>f.append(el("article",{},flower(x,n+1),el("div",{className:"t"},rate(c,x)))));if(c.missing.length)f.append(note(c.missing.length+" flower could not be drawn. The last page says why."));c.poems.forEach(x=>p.append(el("article",{},el("div",{className:"t"},lines(x),rate(c,x)))));
  app.append(note("You meant: "+S.meant[c.words]),el("h2",{textContent:"How close is each flower to what you meant?"}),f,el("h2",{textContent:"And the haiku?"}),p,
   el("nav",{},el("button",{textContent:"Back",disabled:!i,onclick:()=>go(i-1)}),el("button",{className:"go",textContent:i<D.length-1?"Next sentence":"Show what the AI assumed",onclick:()=>go(i+1)})))}
 function end(){const T={};D.forEach(c=>[...c.flowers,...c.poems].forEach(x=>{const t=T[x.who]??=[0,0,0,0],v=S.how[id(c,x)];if(v!==undefined)t[v]++}));
  app.replaceChildren(el("h1",{textContent:"What you meant, and what the AI assumed"}));
  D.forEach(c=>{const g=el("div",{className:"g"}),mark=x=>HOW[S.how[id(c,x)]]||"not answered";
   c.flowers.forEach((x,n)=>g.append(el("article",{},flower(x,n+1),el("div",{className:"t"},note(x.who),el("p",{className:"p",textContent:x.read||"(it gave no reading)"}),note(x.why),note("You said: "+mark(x))))));
-  c.poems.forEach(x=>g.append(el("article",{},el("div",{className:"t"},note(x.who),lines(x),note("You said: "+mark(x))))));app.append(said(c),note("You meant: "+(S.meant[c.words]||"not written")),g)});
+  c.poems.forEach(x=>g.append(el("article",{},el("div",{className:"t"},note(x.who),lines(x),note("You said: "+mark(x))))));app.append(said(c),note("You meant: "+(S.meant[c.words]||"not written")),g,...c.missing.map(m=>note("Missing: "+m)))});
  app.append(el("h2",{textContent:"Your answers, counted"}),el("table",{},el("tr",{},...["Made by",...HOW].map(h=>el("th",{textContent:h}))),...Object.entries(T).map(([w,t])=>el("tr",{},...[w,...t].map(v=>el("td",{textContent:v}))))),el("button",{textContent:"Back to the sentences",onclick:()=>go(0)}))}
 draw()</script></html>"""
 
@@ -265,26 +265,34 @@ def main() -> int:
 
     wanted = [(m, p, w) for w in sentences for m in models for p in prompts]
     print(f"About {len(wanted) * (1 + len(kinds))} model calls, fewer if some are already done. This can take a few minutes.")
-    done, failed = [], 0
+    done, failed, missing = [], 0, []
+    problems = out / "problems.json"
+    problems.unlink(missing_ok=True)
+    refusals = []
     with ThreadPoolExecutor(4) as pool:
         # the haiku comes first and is shared, so the two flowers for a sentence differ only in how they were asked for
         flowers = []
         for t, f in [(t, pool.submit(haiku, *t)) for t in wanted]:
             try:
                 poem = f.result()
-                flowers += [((t[0], t[1], k), pool.submit(flower, t[0], t[1], k, t[2], poem)) for k in kinds]
+                flowers += [((t[0], t[1], k), pool.submit(flower, t[0], t[1], k, t[2], poem), t[2]) for k in kinds]
             except Exception as exc:
                 failed += 1
                 print(f"  haiku failed ({t[0]}): {str(exc)[:160]}")
-        for t, f in flowers:
+        for t, f, words in flowers:
             try:
                 done.append(f.result())
             except Exception as exc:
                 failed += 1
-                print(f"  flower failed ({' / '.join(t)}): {str(exc)[:160]}")
-    print(f"{len(done)} flowers finished, {failed} failed" + (". Run the same command again to retry those." if failed else ""))
+                missing.append((words, f"{t[2]} flower ({t[0]}): {str(exc)[:300]}"))
+                refusals.append({"flower": t, "words": words, "problem": str(exc), "replies": getattr(exc, "refused", [])})
+                print(f"  flower failed ({' / '.join(t)}): {str(exc)[:300]}")
+    if refusals:
+        problems.write_text(json.dumps(refusals, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("What the AI replied, for finding the cause:", problems)
+    print(f"{len(done)} flowers finished, {failed} failed" + (". Without --new, run the same command again to retry those." if failed else ""))
     if done:
-        print("Open this page in your browser:", report(done, sentences, out, a.dry_run))
+        print("Open this page in your browser:", report(done, missing, sentences, out, a.dry_run))
     return 0 if done else 1
 
 

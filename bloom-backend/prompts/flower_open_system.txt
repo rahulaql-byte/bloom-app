@@ -27,7 +27,7 @@ stem:
 facing: 0 seen from the side, 1 turned towards the viewer
 irregularity: 0 every petal alike, 1 no two alike
 scale: 0 a small flower, 1 a large one
-colours: each a six-digit hex colour
+colours: each written as # followed by six hex digits
   petalBase, petalTip: the petal's colour near the heart, and at its end
   petalEdge: a tint along the rim
   stem: stem and leaves
@@ -44,7 +44,7 @@ Reply with ONE JSON object and nothing else, with every field filled in:
     "facing": number,
     "irregularity": number,
     "scale": number,
-    "colours": {"petalBase": "hex", "petalTip": "hex", "petalEdge": "hex", "stem": "hex", "heart": "hex"}
+    "colours": {"petalBase": "#......", "petalTip": "#......", "petalEdge": "#......", "stem": "#......", "heart": "#......"}
   },
   "why": "how the form came from that, at most 40 words"
 }

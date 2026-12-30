@@ -257,11 +257,12 @@ def sanitize_open(parsed: dict, poem_lines: list[str]) -> dict:
         layer = {"petals": _need(ring, "petals", 1, 34, f"layers[{i}]", whole=True)}
         layer.update({k: _need(ring, k, 0, 1, f"layers[{i}]") for k in _LAYER_FIELDS})
         layers.append(layer)
-    colours, palette = fl.get("colours"), {}
+    colours, palette = fl.get("colours", fl.get("colors")), {}
     for theirs, ours in _COLOUR_ROLES.items():
         c = colours.get(theirs) if isinstance(colours, dict) else None
-        if not isinstance(c, str) or not _HEX.match(c):
-            raise ValueError(f"colours.{theirs} is missing or not a six-digit hex colour")
+        c = "#" + c.strip().lstrip("#") if isinstance(c, str) else ""  # the same colour, however the "#" was written
+        if not _HEX.match(c):
+            raise ValueError(f"colours.{theirs} is missing or is not # followed by six hex digits")
         palette[ours] = c.lower()
     return {
         "schema": SCHEMA,
@@ -285,6 +286,14 @@ def sanitize_open(parsed: dict, poem_lines: list[str]) -> dict:
     }
 
 
+class OpenFlowerRefused(RuntimeError):
+    """Neither reply could be drawn. `refused` holds both replies and what was wrong with each."""
+
+    def __init__(self, refused: list[dict]):
+        super().__init__("Open flower generation failed: " + "; then: ".join(r["problem"] for r in refused))
+        self.refused = refused
+
+
 def generate_open_flower(emotion_text: str, poem_text: str) -> dict:
     """Let the model shape a flower from the words alone. One retry. How it was made is kept with it, privately, for research."""
     poem_lines = [ln.strip() for ln in poem_text.splitlines() if ln.strip()][:6]
@@ -303,4 +312,4 @@ def generate_open_flower(emotion_text: str, poem_text: str) -> dict:
             "at": datetime.now(timezone.utc).isoformat(), "reply": raw[:6000], "refused": refused,
         }
         return spec
-    raise RuntimeError(f"Open flower generation failed: {refused[-1]['problem']}")
+    raise OpenFlowerRefused(refused)

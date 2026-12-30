@@ -57,6 +57,14 @@ class OpenFlower(unittest.TestCase):
         self.assertEqual(spec["poem"]["lines"], ["poem-line-one", "line two"])
         self.assertEqual((spec["made"]["model"], spec["made"]["reply"], len(spec["made"]["refused"])), (fs._MODEL, replies[1], 1))
 
+    def test_a_colour_without_its_hash_is_the_same_colour(self):
+        bare = copy.deepcopy(GOOD)
+        bare["flower"]["colors"] = {k: v.lstrip("#") for k, v in bare["flower"].pop("colours").items()}
+        self.assertEqual(fs.sanitize_open(bare, [])["flower"]["palette"], fs.sanitize_open(copy.deepcopy(GOOD), [])["flower"]["palette"])
+        bare["flower"]["colors"]["heart"] = "salmon"
+        with self.assertRaises(ValueError):
+            fs.sanitize_open(bare, [])
+
     def test_two_bad_replies_fail_instead_of_drawing_a_default(self):
         with mock.patch.object(fs, "_call_open", return_value="{}"), self.assertRaises(RuntimeError):
             fs.generate_open_flower("x", "")

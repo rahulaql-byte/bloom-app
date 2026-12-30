@@ -3,6 +3,7 @@
 Run from bloom-backend. STUDY_TOKEN must be in .env, the same value as in Render; it is never printed.
     python tools/study_results.py                    every place
     python tools/study_results.py --leave-out trial  without the trial run
+    python tools/study_results.py --last 3           also show the three newest answers in full
 Saves compare-out/study/answers.csv, which git ignores. It holds people's sentences: do not share it.
 """
 
@@ -45,12 +46,30 @@ def summary(rows: list[dict]) -> str:
     return "\n".join(out)
 
 
+def newest(rows: list[dict], n: int) -> str:
+    out = []
+    for r in rows[-n:]:
+        out.append("\n".join([
+            f"--- {r['started'][:16].replace('T', ' ')} UTC, {r['place']}{'' if r['finished'] else ' (not finished)'}",
+            f"They wrote:     {r['sentence']}",
+            f"They felt:      {r['feeling'] or '(no answer)'}",
+            f"The poem:       {' / '.join(r['poem'].splitlines())}",
+            f"The AI noticed: {r['ai_reading']}",
+            f"Its reason:     {r['ai_why']}",
+            f"Poem: {NAMES.get(r['poem_close'], '(no answer)')}   Flower: {NAMES.get(r['flower_close'], '(no answer)')}",
+            f"They added:     {r['note'] or '(nothing)'}"]))
+    return "\n\n".join(out)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--api", default="https://bloom-backend-s4r8.onrender.com")
     ap.add_argument("--leave-out", nargs="*", default=[], metavar="PLACE")
+    ap.add_argument("--last", type=int, default=0, metavar="N", help="also show the N newest answers in full")
     a = ap.parse_args()
     load_dotenv(ROOT / ".env")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # people write in every script; Windows would stop at the first
     token = os.environ.get("STUDY_TOKEN", "").strip()
     if not token:
         print("STUDY_TOKEN is missing. Add it to bloom-backend/.env and run this again.")
@@ -67,7 +86,10 @@ def main() -> int:
     folder = ROOT / "compare-out" / "study"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "answers.csv").write_text(text, encoding="utf-8-sig", newline="")
-    print(summary([r for r in csv.DictReader(io.StringIO(text)) if r["place"] not in a.leave_out]))
+    rows = [r for r in csv.DictReader(io.StringIO(text)) if r["place"] not in a.leave_out]
+    print(summary(rows))
+    if a.last > 0:
+        print("\n" + newest(rows, a.last))
     print(f"\nEvery answer: {folder / 'answers.csv'}")
     return 0
 

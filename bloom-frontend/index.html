@@ -168,6 +168,20 @@
   .glass #snd[aria-pressed="true"] { background: rgba(255,255,255,.85); }
   .glass #feel-note { color: #fffdf4; text-shadow: 0 1px 8px rgba(20,40,20,.7); }
   .glass[data-sky="night"] #feel textarea, .glass[data-sky="night"] #feel button { background: rgba(235,238,250,.72); }
+  /* the study: one question at a time, where the writing box was */
+  #study[hidden], #study [hidden], .studying #nav, .studying #feel.done { display: none !important; }
+  .studying #panel { flex-direction: column-reverse; }
+  #study { color: #1a211c; font-size: .9375rem; line-height: 1.45; }
+  #st-start, #st-ask { background: rgba(250,251,242,.9); border-radius: 22px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+  #st-ask { padding: 20px; gap: 14px; max-height: calc(100dvh - 40px); overflow-y: auto; }
+  .tick { display: flex; gap: 10px; align-items: flex-start; min-height: 28px; cursor: pointer; } .tick input { width: 20px; height: 20px; margin-top: 1px; flex: none; accent-color: #1d271f; }
+  #study summary { cursor: pointer; text-decoration: underline; text-underline-offset: 4px; min-height: 28px; } #study details p { padding-top: 6px; max-height: 30vh; overflow-y: auto; }
+  #st-q { font-size: 1.25rem; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; outline: none; text-wrap: balance; }
+  #st-text { width: 100%; resize: none; font: inherit; font-size: 1.0625rem; color: inherit; background: #fff; border: 1px solid rgba(29,39,31,.45); border-radius: 14px; padding: 11px 14px; min-height: 72px; }
+  #st-choices { display: grid; gap: 7px; }
+  .glass #study button { font-size: .9375rem; font-weight: 500; min-height: 44px; color: #1a211c; background: #fff; border: 1px solid rgba(29,39,31,.3); border-radius: 14px; padding: 8px 16px; } .glass #study #st-choices button { text-align: left; }
+  .glass #study button:hover { border-color: #1d271f; } .glass #study button.main { background: #1d271f; color: #f6f3e8; border-color: #1d271f; } .glass #study button[disabled] { opacity: .5; }
+  #st-note:empty { display: none; }
   @media (max-width: 600px) { .glass #panel { right: var(--gx); } .glass { --gx: 22px; --gy: 34px; } .glass #feel .row { gap: 6px; } .glass #feel button { padding: 8px 10px; font-size: .875rem; min-width: 38px; } .glass #feel-go { padding: 8px 14px !important; } }
   /* a phone on its side: smaller words and a narrower box leave the right half to the flower */
   @media (max-height: 500px) and (min-width: 601px) { body.glass { --t-poem: 1.5rem; } .glass { --gx: 32px; --gy: 18px; } .glass #panel { width: min(330px, 44vw); bottom: 12px; } .glass #feel textarea { min-height: 56px; padding: 10px 18px; } }
@@ -204,6 +218,20 @@
     <textarea id="feel-text" maxlength="500" rows="3" placeholder="how are you feeling?"></textarea>
     <div class="row"><button type="submit" id="feel-go">Grow it</button><button type="button" id="nav">Garden</button><button type="button" id="share" hidden>Share</button><button type="button" id="keep" title="Save this flower and its poem as an image" hidden>Keep</button><button type="button" id="snd" aria-pressed="false" aria-label="Sound" title="Soft wind, and a note for each line of the poem"><span aria-hidden="true">&#9834;</span></button><span id="feel-note" role="status"></span></div>
   </form>
+  <section id="study" hidden aria-label="Study">
+    <div id="st-start">
+      <label class="tick"><input type="checkbox" id="st-agree" /><span>I am 18 or older and I agree to take part.</span></label>
+      <details><summary>What happens to my words</summary><p>This is an art and research project. Your sentence is sent to an AI company (Replicate), where a language model turns it into a poem and a flower. Your sentence and answers are stored without your name and used in the research. Please leave out names and private details. You can delete your sentence, flower and answers at the end.</p></details>
+    </div>
+    <form id="st-ask" hidden autocomplete="off">
+      <h2 id="st-q" tabindex="-1"></h2>
+      <textarea id="st-text" maxlength="500" rows="2" aria-labelledby="st-q"></textarea>
+      <div id="st-choices" role="group" aria-labelledby="st-q"></div>
+      <label class="tick" id="st-quote-row"><input type="checkbox" id="st-quote" /><span>You may quote my sentence and answers, without my name.</span></label>
+      <div class="row" id="st-go"></div>
+      <p id="st-note" role="status"></p>
+    </form>
+  </section>
   <button id="ctl-toggle" aria-expanded="false" aria-controls="ctl-body">Shape the flower</button>
   <div id="ctl-body">
   <div class="row" id="emotions" role="group" aria-label="Emotion"></div>
@@ -750,7 +778,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const state = { cell: 6, showPoem: true, spec: null, emotion: 'love', intensity: .6, speed: 1, garden: false, glyph: false, t: 0, flowers: [], W: 0, H: 0, DPR: 1, lastPhase: '', sound: false };
 /* the single flower's age: seconds lived out of `life`. `server` is the API record for a flower that really exists. */
 const lifeParam = +new URLSearchParams(location.search).get('life');
-const LIFE_OVERRIDE = lifeParam > 0 ? lifeParam : TEST_LIFE_SECONDS;
+const LIFE_OVERRIDE = lifeParam > 0 ? lifeParam : new URLSearchParams(location.search).get('study') ? null : TEST_LIFE_SECONDS;      // a study flower must not wilt while someone is judging it
 Object.assign(state, { lived: 0, life: LIFE_OVERRIDE || 86400, server: null, ageLock: null });
 const shortLife = () => state.life < 3600;                // a test-length life: the ?dev=1 speed slider and "Grow again" apply to it too
 const rawAge = () => state.ageLock !== null ? state.ageLock : clamp(state.lived / state.life);
@@ -1016,11 +1044,13 @@ const typeset = x => String(x).trim().replace(/\.\.\./g, '\u2026').replace(/\s+-
 const fitFor = lines => { const n = Math.max(0, ...lines.map(l => l.length)); return n > 80 ? .72 : n > 50 ? .85 : 1; };
 function poemLines() {
   if (state.waiting) return [];
-  if (landing()) return ['How are you', 'feeling?'];
+  if (landing()) return STUDY ? ['Tell us something', 'that happened.'] : ['How are you', 'feeling?'];
   const sp = state.spec, l = sp ? (sp.poem && Array.isArray(sp.poem.lines) ? sp.poem.lines : []) : (SAMPLE_POEMS[state.emotion] || []);
   return l.map(typeset).filter(Boolean).map(x => x.slice(0, 120)).slice(0, 6);
 }
 /* glass look: before anything is planted, the page asks its question in the poem's place */
+/* ?study=<place>: people try the open haiku and flower, then say what they meant and how close it came. Nothing here applies without it. */
+const STUDY = (new URLSearchParams(location.search).get('study') || '').slice(0, 40);
 const landing = () => GLASS && !state.server && !state.spec && !new URLSearchParams(location.search).get('emotion');
 function layoutPoem() {
   if (state.garden && poemLive.length && !reduced) {                            // walking away: the lines fade rather than vanish
@@ -1186,7 +1216,7 @@ function rebuild(restart = true) {
   if (restart) { state.t = 0; if (!state.server || shortLife()) state.lived = 0; poemEl.classList.remove('instant'); }
   if (reduced) state.t = SETTLED;
   layoutPoem(); layoutGarden();
-  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = state.garden ? 'Each flower is a feeling. Choose one to read its poem.' : landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; if (state.garden) { const pl = document.getElementById('place'); sub.style.top = pl.offsetTop + pl.offsetHeight + 12 + 'px'; } }
+  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = STUDY ? 'one sentence is enough\u2026' : landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = state.garden ? 'Each flower is a feeling. Choose one to read its poem.' : STUDY && landing() ? 'It becomes a poem and a flower. Then we ask you a few short questions.' : landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; if (state.garden) { const pl = document.getElementById('place'); sub.style.top = pl.offsetTop + pl.offsetHeight + 12 + 'px'; } }
   document.getElementById('fog').classList.toggle('deep', state.garden);
 }
 
@@ -1791,7 +1821,7 @@ function setUrl(set, push) {
   } catch (e) { /* file:// or sandboxed */ }
 }
 /* a flower can be shared while it really exists on the server and has not yet returned to the mist */
-const canShare = () => !!(state.server && state.server.id && !state.server.demo && !state.garden && !state.waiting && shownAge() < 1);
+const canShare = () => !STUDY && !!(state.server && state.server.id && !state.server.demo && !state.garden && !state.waiting && shownAge() < 1);
 function shareUrl(id) {
   const u = new URL(location.pathname, location.href); u.searchParams.set('flower', id); u.searchParams.set('from', 'share');
   if (q.get('api')) u.searchParams.set('api', q.get('api'));                    // a local or preview backend travels with the link
@@ -1881,7 +1911,7 @@ function showFlower(data, fresh) {
   state.t = reopened || reduced ? SETTLED : fresh ? SEED_HOLD : Math.max(SEED_HOLD, state.lived);
   poemEl.classList.toggle('instant', reopened);
   if (r.warnings.length) console.info('[bloom] spec adjusted:', r.warnings);
-  if (!data.demo) setUrl(state.from ? { flower: data.id, from: state.from } : { flower: data.id }, false);
+  if (!data.demo && !STUDY) setUrl(state.from ? { flower: data.id, from: state.from } : { flower: data.id }, false);
 }
 function failWaiting(message) {
   endWaiting(); state.spec = null; state.from = ''; setLife(null); updateNav(); rebuild(true);
@@ -1899,18 +1929,19 @@ async function callApi(path, options, status) {
   } finally { clearTimeout(slow); clearTimeout(kill); }
 }
 const plantRequest = text => callApi('/api/v2/create-bloom', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ emotion_text: text, max_age_hours: 24, session_id: sessionId(), ...(OPEN_FORM ? { flower_mode: 'open' } : {}) }) });
+  body: JSON.stringify({ emotion_text: text, max_age_hours: 24, ...(STUDY ? { study: { place: STUDY, agreed: document.getElementById('st-agree').checked } } : { session_id: sessionId() }), ...(OPEN_FORM ? { flower_mode: 'open' } : {}) }) });
 const plantError = e => e.name === 'AbortError' ? 'that took too long. try again in a moment?' : 'the garden could not grow that one (' + e.message + '). try again?';
 async function growFromFeeling(text) {
   text = (text || '').trim();
   if (!text || state.waiting || state.planting) return;
+  if (STUDY && !study.mayStart()) return;
   feelText.value = text; feelNote.textContent = '';                            // the note goes first: it moves the box the words are leaving
   releaseWords(text); feelText.value = '';
   if (state.garden) return plantInGarden(text);
   state.from = '';
   beginWaiting('reading your words…');
   aimWords(state.flowers[0].x, state.flowers[0].baseY - 2, true);
-  try { showFlower(await plantRequest(text), true); landWords(); } catch (e) { failWaiting(plantError(e)); giveBack(text); }
+  try { showFlower(await plantRequest(text), true); landWords(); if (STUDY) study.begin(); } catch (e) { failWaiting(plantError(e)); giveBack(text); }
 }
 /* planting failed: the pixels fall away and the sentence is back in the box, ready to send again */
 function giveBack(text) { if (words.ps.length) words.lost = 0; if (!feelText.value) feelText.value = text; }
@@ -1963,6 +1994,52 @@ if (q.get('studio') === '1') {
   if (parent !== window) parent.postMessage({ studio: 'ready' }, '*');
   return;
 }
+/* the study asks, in this order: what the person felt, how close the poem and the flower came (shuffled), anything to add. Each answer is saved as it is given. */
+const study = STUDY && (() => {
+  const $ = id => document.getElementById(id), ask = $('st-ask'), text = $('st-text'), choices = $('st-choices'), go = $('st-go'), note = $('st-note'), quote = $('st-quote');
+  let id = null, steps = [], timer = 0, busy = false;
+  document.body.classList.add('studying'); $('study').hidden = false;
+  const send = async (method, body) => {
+    const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 60000);
+    try { const r = await fetch(API + '/api/study/' + encodeURIComponent(id), { method, signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); if (!r.ok) throw new Error('the server answered ' + r.status); }
+    finally { clearTimeout(kill); }
+  };
+  const button = (label, act, main) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = act; if (main) b.className = 'main'; return b; };
+  const lock = on => { busy = on; for (const b of ask.querySelectorAll('button')) b.disabled = on; };
+  const save = async (body, then) => {
+    if (busy) return; lock(true); note.textContent = '';
+    try { await send('POST', body); lock(false); then(); } catch (e) { lock(false); note.textContent = 'That did not save. Check the connection and try again.'; }
+  };
+  const next = () => { const s = steps.shift(); if (s) s(); };
+  const page = (title, { write = false, picks = [], buttons = [], quoting = false }) => {
+    $('st-q').textContent = title; text.hidden = !write; text.value = ''; $('st-quote-row').hidden = !quoting; note.textContent = '';
+    choices.hidden = !picks.length; choices.replaceChildren(...picks); go.hidden = !buttons.length; go.replaceChildren(...buttons);
+    ask.hidden = false; ask.scrollTop = 0; (write ? text : $('st-q')).focus({ preventScroll: true });
+  };
+  const feeling = () => page('What was the feeling behind your sentence?', { write: true, buttons: [button('Next', () => {
+    const feeling = text.value.trim(); if (!feeling) { note.textContent = 'A word or two is enough.'; return text.focus(); }
+    save({ feeling, asked_first: study.first }, next); }, true)] });
+  const close = what => () => page(`How close did the ${what} come to that feeling?`, { picks: [['far', 'Far from it'], ['partly', 'Partly'], ['close', 'Close'], ['showed', 'Not what I meant, but it showed me something']]
+    .map(([v, label]) => button(label, () => save({ [what + '_close']: v }, next))) });
+  const last = () => { quote.checked = false; page('Anything you want to add?', { write: true, quoting: true, buttons: [button('Finish', () => save({ note: text.value.trim(), may_quote: quote.checked, finished: true }, next), true)] }); };
+  const thanks = () => page('Thank you. Your answers are saved.', { buttons: [button('Next person', reset, true), button('Keep my flower', keepFlower), button('Delete my answers', sure)] });
+  const sure = () => page('Delete your sentence, flower and answers?', { buttons: [button('Delete them', async () => {
+    if (busy) return; lock(true); note.textContent = 'Deleting\u2026';
+    try { await send('DELETE'); lock(false); id = null; page('Deleted from our records.', { buttons: [button('Next person', reset, true)] }); }
+    catch (e) { lock(false); note.textContent = 'That did not work. Nothing was deleted yet. Try again.'; } }), button('Go back', thanks)] });
+  const reset = () => location.reload();                                        // nothing of the last person is left on the screen
+  return {
+    first: 'poem',
+    mayStart() { if ($('st-agree').checked) return true; feelNote.textContent = 'Please tick the box above first.'; $('st-agree').focus(); return false; },
+    begin() {
+      id = state.server.id; this.first = Math.random() < .5 ? 'poem' : 'flower';
+      $('st-start').hidden = true; feelForm.classList.add('done');
+      steps = [feeling, close(this.first), close(this.first === 'poem' ? 'flower' : 'poem'), last, thanks];
+      timer = setInterval(() => { if (state.t >= PH.breathe) { clearInterval(timer); next(); } }, 300);          // when the flower is open and the poem is all there
+    },
+  };
+})();
+if (STUDY) { document.getElementById('st-ask').onsubmit = e => e.preventDefault(); state.garden = false; }
 requestAnimationFrame(draw);
 state.from = q.get('from') || ''; updateNav();
 if (q.get('flower')) growFromId(q.get('flower'));

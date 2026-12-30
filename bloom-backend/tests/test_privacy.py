@@ -50,7 +50,7 @@ class Privacy(unittest.TestCase):
 
     def test_an_open_flower_is_unlabelled_and_its_making_stays_private(self):
         spec = {**SPEC, "flower": {"form": {"facing": 1}}, "made": {"model": "secret-model", "reply": NOTE}}
-        with mock.patch.object(bloom, "generate_open_flower", return_value=spec), mock.patch.object(bloom, "classify_emotion") as label:
+        with mock.patch.object(bloom, "generate_open_flower", return_value=spec), mock.patch.object(bloom, "generate_open_haiku", return_value=("a\nb\nc", {"reply": NOTE})), mock.patch.object(bloom, "classify_emotion") as label:
             made = self.client.post("/api/v2/create-bloom", json={"emotion_text": WORDS, "flower_mode": "open"})
         label.assert_not_called()
         self.assertEqual((made.status_code, made.get_json()["emotion_type"]), (201, ""))

@@ -409,7 +409,7 @@ const PHASE_NAMES = [[0, 'seed'], [1.5, 'sprouting'], [5.2, 'leafing'], [9, 'bud
    age runs 0..1 over a flower's whole life. Growth (PH) plays on its own clock and is not affected by it.
    A flower lives for the server's max_age_hours (24 h by default). To watch a whole life quickly, add ?life=60 to the address,
    or set TEST_LIFE_SECONDS to a number of seconds while testing. Keep it null in production. */
-const TEST_LIFE_SECONDS = null;
+const TEST_LIFE_SECONDS = 60;
 const AGE = { ageing: .6, dissolve: .9 };
 const FALL_SECONDS = 5;                                   // one petal's drift to the ground, in real time whatever the lifetime
 const lifeStage = age => age >= 1 ? 'returned to the mist' : age >= AGE.dissolve ? 'dissolving' : age >= AGE.ageing ? 'ageing' : 'mature';

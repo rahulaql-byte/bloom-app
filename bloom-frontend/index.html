@@ -1177,7 +1177,7 @@ function silkOf(f) {
   const piece = (kind, x) => { const q = { kind, L: [], M: [], R: [], b: .25 + rnd() * .5, jit: rnd() * TAU, ...x }; pieces.push(q); return q; };
   const st = piece('stem');
   for (let i = 0; i <= 48; i++) {
-    const u = i / 48, [x, y] = f.bz(u), [x2, y2] = f.bz(Math.min(1, u + .01)), [x1, y1] = f.bz(Math.max(0, u - .01)), l = Math.hypot(x2 - x1, y2 - y1) || 1, w = lerp(3.6, 1.9, u) * f.scaleK;
+    const u = Math.min(.9995, i / 48), [x, y] = f.bz(u), [x2, y2] = f.bz(Math.min(1, u + .01)), [x1, y1] = f.bz(Math.max(0, u - .01)), l = Math.hypot(x2 - x1, y2 - y1) || 1, w = lerp(3.6, 1.9, u) * f.scaleK;
     for (const [side, off, c] of [['L', -w, shiftHue(stem, 0, 0, -.03)], ['R', w, shiftHue(stem, .02, .05, .1)]]) st[side].push(add({ r: 'stem', u, bx: x - (y2 - y1) / l * off, by: y + (x2 - x1) / l * off, c, att: u, b: st.b, jit: st.jit }));
   }
   f.leaves.forEach((lf, li) => {
@@ -1203,8 +1203,40 @@ function silkOf(f) {
   for (const kind of ['disc', 'seed']) { const dots = from.filter(p => p.r === kind); if (dots.length) { const q = piece('dots', { ids: [] }); for (const p of dots) q.ids.push(add({ ...p })); } }
   return f.silk = { verts, pieces, slot: new Int32Array(verts.length) };
 }
+/* While a piece is growing, its outline points are spread over the part that has grown so far. Left at fixed places they would be
+   uncovered one at a time, and the tip would move in small jumps. */
+function growSilk(f, k, t) {
+  const stemG = easeOut((t - PH.stem[0]) / (PH.stem[1] - PH.stem[0])), budG = smooth((t - PH.bud[0]) / (PH.bud[1] - PH.bud[0])), layers = f.spec.flower.anatomy.layers;
+  for (const q of k.pieces) {
+    let lim = 1;
+    if (q.kind === 'stem') lim = stemG;
+    else if (q.kind === 'leaf') lim = smooth((t - PH.leaf[0] - q.li * 1.2) / 3.6) / .7;
+    else if (q.kind === 'petal') lim = smooth(budG * (1.05 - q.pet.layer * .05)) * 3;
+    else continue;
+    lim = clamp(lim);
+    if (lim !== q.lim && !(lim === 1 && q.lim === undefined)) { q.lim = lim; reshape(q, lim); }
+    // step() lets a growing tip tremble and hang, which suits loose pixels. Here that fades as the stem finishes, so the bud sits on a steady stem.
+    if (q.kind === 'stem') for (const id of [...q.L, ...q.R]) {
+      const v = k.verts[id]; if (v.x0 === undefined) { v.x0 = v.bx; v.y0 = v.by; }
+      const loose = (1 - clamp((stemG - v.u) * 6)) * smooth(stemG * 1.6 - .6);
+      v.bx = v.x0 - Math.sin(v.jit + t * 3) * loose * 5; v.by = v.y0 - loose * 6;
+    }
+  }
+  function reshape(q, lim) {
+    const last = q.L.length - 1, wide = q.kind === 'petal' && prof[layers[q.pet.layer].prof];
+    for (const side of ['L', 'M', 'R']) q[side].forEach((id, i) => {
+      const v = k.verts[id]; if (v.home === undefined) v.home = v.u;
+      const u = v.u = v.home * lim;
+      if (q.kind === 'stem') {
+        const [x, y] = f.bz(u), [x2, y2] = f.bz(Math.min(1, u + .01)), [x1, y1] = f.bz(Math.max(0, u - .01)), l = Math.hypot(x2 - x1, y2 - y1) || 1, off = lerp(3.6, 1.9, u) * f.scaleK * (side === 'L' ? -1 : 1);
+        v.bx = x - (y2 - y1) / l * off; v.by = y + (x2 - x1) / l * off; v.att = u; v.x0 = v.bx; v.y0 = v.by;
+      } else if (q.kind === 'leaf') v.half = f.leaves[q.li].wid * .5 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, .7))), .9);
+      else if (side !== 'M') v.v = (side === 'L' ? -1 : 1) * wide(Math.min(i / last * lim, .985));
+    });
+  }
+}
 /* like f.step(), but fills buf with the outline points */
-function stepSilk(f, t, age, dpr) { const k = silkOf(f), all = f.ps; f.ps = k.verts; buf.n = 0; f.step(t, 0, buf, dpr, age); f.ps = all; return buf.n; }
+function stepSilk(f, t, age, dpr) { const k = silkOf(f), all = f.ps; growSilk(f, k, t); f.ps = k.verts; buf.n = 0; f.step(t, 0, buf, dpr, age); f.ps = all; return buf.n; }
 /* paints what is in buf; returns its bounds in CSS px */
 function paintSilk(c2, f, n, fogA) {
   const { pieces, slot } = f.silk, d = buf.d; slot.fill(-1);

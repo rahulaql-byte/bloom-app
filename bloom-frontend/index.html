@@ -127,21 +127,18 @@
   #light, #far, #soft, #weave, #eyebrow, #sub { display: none; }
   body.glass { --t-poem: clamp(1.875rem, 1.2rem + 2.3vw, 3.375rem); font-family: 'Bricolage Grotesque', system-ui, sans-serif; background: #8fa58f; }
   .glass #light, .glass #far, .glass #soft, .glass #weave { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .glass #light { inset: -6%; width: 112%; height: 112%; transition: opacity 2s; animation: glass-light 26s ease-in-out infinite alternate; }
-  @keyframes glass-light { to { transform: translate(-2.5%, 1.8%) scale(1.05); } }
+  .glass #light { inset: -6%; width: 112%; height: 112%; }
   .glass[data-sky="dawn"] #light { background: radial-gradient(60% 45% at 4% 6%, #fff3cf 0%, rgba(253,226,168,.85) 35%, transparent 100%), radial-gradient(70% 55% at 100% 4%, #b9c3d8 0%, transparent 100%), radial-gradient(60% 45% at 96% 48%, #a9bdb4 0%, transparent 100%), linear-gradient(180deg, #ecd3b0 0%, #dcc8a4 38%, #a4b083 68%, #5f7f4c 100%); }
   .glass[data-sky="day"] #light { background: radial-gradient(60% 45% at 6% 4%, #fffbe6 0%, rgba(243,238,200,.8) 38%, transparent 100%), radial-gradient(75% 60% at 100% 2%, #8fb6d6 0%, transparent 100%), radial-gradient(60% 45% at 96% 50%, #9cc2b4 0%, transparent 100%), linear-gradient(180deg, #cfe0dc 0%, #d2ddbf 40%, #93b478 70%, #4f7f43 100%); }
   .glass[data-sky="dusk"] #light { background: radial-gradient(58% 50% at 2% 10%, #ffeec0 0%, rgba(247,200,112,.9) 34%, transparent 100%), radial-gradient(75% 55% at 100% 2%, #7f8fae 0%, transparent 100%), radial-gradient(60% 45% at 98% 46%, #87a49c 0%, transparent 100%), linear-gradient(180deg, #e6c08c 0%, #d8bd82 36%, #93a75f 68%, #4a7434 100%); }
   .glass[data-sky="night"] #light { background: radial-gradient(55% 45% at 6% 8%, rgba(120,124,186,.75) 0%, transparent 100%), radial-gradient(70% 55% at 100% 4%, #182340 0%, transparent 100%), radial-gradient(60% 45% at 96% 55%, rgba(48,92,98,.8) 0%, transparent 100%), linear-gradient(180deg, #232b4c 0%, #26385a 42%, #1f4146 72%, #15302a 100%); }
   /* blurred small, then enlarged: the same softness for a fraction of the work */
   .glass #far, .glass #soft { inset: 0 auto auto 0; width: 25%; height: 25%; transform-origin: 0 0; will-change: transform; }
-  .glass #far { filter: blur(4px) saturate(1.15) brightness(1.05); opacity: .95; animation: glass-far 34s ease-in-out infinite alternate; }
+  .glass #far { opacity: .95; animation: glass-far 34s ease-in-out infinite alternate; }
   .glass[data-sky="night"] #far { opacity: .5; }
   @keyframes glass-far { from { transform: translate(-1.2vw, .8vh) scale(4); } to { transform: translate(1vw, -1.4vh) scale(4.1); } }
-  .glass #soft { transform: scale(4); filter: blur(2.75px) saturate(1.15) brightness(1.06); opacity: .92; }
-  .glass #stage { image-rendering: auto; filter: blur(1.2px) brightness(1.07) saturate(1.04);
-    --m: radial-gradient(circle var(--r1, 40vh) at var(--x1, 50%) var(--y1, 40%), #000 45%, transparent 100%), radial-gradient(circle var(--r2, 0px) at var(--x2, 50%) var(--y2, 50%), #000 40%, transparent 100%), radial-gradient(circle var(--r3, 0px) at var(--x3, 50%) var(--y3, 50%), #000 35%, transparent 100%);
-    -webkit-mask-image: var(--m); mask-image: var(--m); }
+  .glass #soft { transform: scale(4); opacity: .92; }
+  .glass #stage { image-rendering: auto; }
   .glass #fog, .glass #grain { display: none; }
   /* the weave of the glass: a lit and a shaded edge on every 6px cell */
   .glass #weave { z-index: 2; background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.27) 0 .9px, transparent 1.9px) 0 0 / 6px 6px, linear-gradient(90deg, rgba(20,30,20,.06) 1px, transparent 1px) 0 0 / 6px 6px, linear-gradient(0deg, rgba(20,30,20,.06) 1px, transparent 1px) 0 0 / 6px 6px; }
@@ -153,7 +150,11 @@
   .glass #sub.on { opacity: 1; }
   .glass { --gx: clamp(24px, 6vw, 96px); --gy: clamp(30px, 9vh, 92px); }
   .glass #mist, .glass #whisper { font-style: normal; font-weight: 600; letter-spacing: -.02em; line-height: 1.12; }
-  .glass #whisper { font-size: calc(var(--t-poem) * .5); text-shadow: none; }
+  /* in the garden the heading's place holds the garden's name, then the poem of whichever flower you choose */
+  #place { display: none; }
+  .glass #place, .glass #whisper { display: block; position: fixed; z-index: 4; left: var(--gx) !important; top: calc(var(--gy) + 30px) !important; transform: none; max-width: min(17em, calc(100vw - 44px)); text-align: left; font-size: calc(var(--t-poem) * .86 * var(--fit, 1)); font-weight: 600; letter-spacing: -.028em; line-height: 1.14; text-shadow: none; pointer-events: none; opacity: 0; transition: opacity .7s var(--ease); }
+  .glass #place.on, .glass #whisper.on { opacity: 1; }
+  .glass #far { transition: opacity 2s; } .glass.gardening #far { opacity: .5; }
   .glass #panel { left: var(--gx); bottom: clamp(16px, 5vh, 48px); width: min(420px, calc(100vw - 2 * var(--gx))); }
   .glass #phase, .glass #feel-note, .glass #feel textarea::placeholder { font-style: normal; }
   .glass #feel textarea, .glass #feel button { color: #1a211c; background: rgba(255,255,255,.46); border: 1px solid rgba(255,255,255,.55); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 6px 24px rgba(20,40,20,.12), inset 0 1px 0 rgba(255,255,255,.5); }
@@ -168,7 +169,9 @@
   .glass #feel-note { color: #fffdf4; text-shadow: 0 1px 8px rgba(20,40,20,.7); }
   .glass[data-sky="night"] #feel textarea, .glass[data-sky="night"] #feel button { background: rgba(235,238,250,.72); }
   @media (max-width: 600px) { .glass #panel { right: var(--gx); } .glass { --gx: 22px; --gy: 34px; } .glass #feel button { padding: 8px 13px; } .glass #feel-go { padding: 8px 18px !important; } }
-  @media (prefers-reduced-motion: reduce) { .glass #light, .glass #far { animation: none; } .glass #far { transform: scale(4); } }
+  /* the light behind the controls is already soft on a wide screen, so live blurring there would cost a lot and show nothing */
+  @media (min-width: 601px) { .glass #feel textarea, .glass #feel button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .glass #far { animation: none; } .glass #far { transform: scale(4); } }
 </style>
 </head>
 <body>
@@ -181,6 +184,7 @@
 
 <div id="weave" aria-hidden="true"></div>
 <div id="eyebrow" aria-hidden="true"></div>
+<p id="place" aria-hidden="true">The garden</p>
 <p id="sub"></p>
 <div id="poem" role="group" aria-label="Poem"></div>
 
@@ -1130,7 +1134,7 @@ function rebuild(restart = true) {
   endWalk();
   const { W, H } = state;
   const baseY = isMobile() ? H - 164 : H - Math.max(8, H * .02);
-  const density = (isMobile() ? .6 : 1) * (GLASS ? 1.7 : 1), cx = GLASS && W >= 900 ? W * .64 : W / 2;
+  const density = isMobile() ? .6 : 1, cx = GLASS && W >= 900 ? W * .64 : W / 2;
   const hScale = Math.min(1, W / 900);
   const sizeK = clamp(Math.min(W / 520, H / 800), .5, 1.15);
   state.flowers = [];
@@ -1153,39 +1157,176 @@ function rebuild(restart = true) {
   if (restart) { state.t = 0; if (!state.server || shortLife()) state.lived = 0; poemEl.classList.remove('instant'); }
   if (reduced) state.t = SETTLED;
   layoutPoem(); layoutGarden();
-  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; }
+  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = state.garden ? 'Each flower is a feeling. Choose one to read its poem.' : landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; if (state.garden) { const pl = document.getElementById('place'); sub.style.top = pl.offsetTop + pl.offsetHeight + 12 + 'px'; } }
   document.getElementById('fog').classList.toggle('deep', state.garden);
+}
+
+/* ═══ silk petals ═══
+   The same growth maths, asked about the outline of each piece instead of thousands of loose particles. Each petal is then painted as one
+   smooth shape: colour from heart to tip, light across its width, fine veins, and a shadow only where it lies on another petal. */
+function silkOf(f) {
+  if (f.silk) return f.silk;
+  const verts = [], pieces = [], E = f.spec.flower.palette, stem = hex(E.stem), rnd = mulberry(f.seed ^ 0x51ab), ROWS = 11;
+  const from = f.ps, find = (kind, at) => from.find(p => p.r === kind && at(p));
+  const add = v => { v.s = verts.length; v.dep = 0; verts.push(v); return v.s; };
+  const piece = (kind, x) => { const q = { kind, L: [], M: [], R: [], b: .25 + rnd() * .5, jit: rnd() * TAU, ...x }; pieces.push(q); return q; };
+  const st = piece('stem');
+  for (let i = 0; i <= 48; i++) {
+    const u = i / 48, [x, y] = f.bz(u), [x2, y2] = f.bz(Math.min(1, u + .01)), [x1, y1] = f.bz(Math.max(0, u - .01)), l = Math.hypot(x2 - x1, y2 - y1) || 1, w = lerp(3.6, 1.9, u) * f.scaleK;
+    for (const [side, off, c] of [['L', -w, shiftHue(stem, 0, 0, -.03)], ['R', w, shiftHue(stem, .02, .05, .1)]]) st[side].push(add({ r: 'stem', u, bx: x - (y2 - y1) / l * off, by: y + (x2 - x1) / l * off, c, att: u, b: st.b, jit: st.jit }));
+  }
+  f.leaves.forEach((lf, li) => {
+    const q = piece('leaf', { li });
+    for (let i = 0; i <= ROWS; i++) {
+      const u = i / ROWS, half = lf.wid * .5 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, .7))), .9), c = mix(shiftHue(stem, .01, .05, .05), shiftHue(stem, .03, .12, .2), u * .8);
+      for (const [side, v] of [['L', -1], ['M', 0], ['R', 1]]) q[side].push(add({ r: 'leaf', li, u, v, half, c, b: q.b, jit: q.jit }));
+    }
+  });
+  const c1 = hex(E.primary), c2 = hex(E.secondary), cs = hex(E.surreal), cSep = shiftHue(stem, .02, 0, .04), layers = f.spec.flower.anatomy.layers;
+  for (const pet of f.petals) {
+    const sep = pet.layer < 0, width = sep ? prof.point : prof[layers[pet.layer].prof], q = piece(sep ? 'sepal' : 'petal', { pet });
+    for (let i = 0; i <= ROWS; i++) {
+      const u = i / ROWS, hw = width(Math.min(u, .985)), end = i === ROWS && pet.notch ? 1 - pet.notch * .4 : u;
+      for (const [side, v] of [['L', -hw], ['M', 0], ['R', hw]]) {
+        let c = sep ? mix(cSep, shiftHue(cSep, .02, .1, .12), u) : mix(c2, c1, smooth(u * 1.15));
+        if (!sep && v) c = mix(c, cs, clamp(Math.pow(u, 1.5) * (.25 + f.intensity * .5)));
+        if (!sep) c = shiftHue(c, 0, 0, pet.layer / layers.length * -.03);
+        q[side].push(add({ r: sep ? 'sepal' : 'petal', p: pet, u: side === 'M' ? end : u, v, c, b: q.b, jit: q.jit }));
+      }
+    }
+  }
+  for (const kind of ['disc', 'seed']) { const dots = from.filter(p => p.r === kind); if (dots.length) { const q = piece('dots', { ids: [] }); for (const p of dots) q.ids.push(add({ ...p })); } }
+  return f.silk = { verts, pieces, slot: new Int32Array(verts.length) };
+}
+/* like f.step(), but fills buf with the outline points */
+function stepSilk(f, t, age, dpr) { const k = silkOf(f), all = f.ps; f.ps = k.verts; buf.n = 0; f.step(t, 0, buf, dpr, age); f.ps = all; return buf.n; }
+/* paints what is in buf; returns its bounds in CSS px */
+function paintSilk(c2, f, n, fogA) {
+  const { pieces, slot } = f.silk, d = buf.d; slot.fill(-1);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let j = 0; j < n; j++) { const i = j * 7; slot[d[i + 6]] = i; if (d[i] < x0) x0 = d[i]; if (d[i] > x1) x1 = d[i]; if (d[i + 1] < y0) y0 = d[i + 1]; if (d[i + 1] > y1) y1 = d[i + 1]; }
+  const tone = (i, k = 1, white = 0) => { let R = d[i + 2] * k, G = d[i + 3] * k, B = d[i + 4] * k; if (sky.night) { const u = liftFor(R * .3 + G * .59 + B * .11); R *= u; G *= u; B *= u; } return `rgb(${Math.min(255, lerp(R, 255, white)) | 0},${Math.min(255, lerp(G, 255, white)) | 0},${Math.min(255, lerp(B, 252, white)) | 0})`; };
+  const seen = ids => ids.map(v => slot[v]).filter(i => i >= 0);
+  const curve = (pts, start) => { if (start) c2.moveTo(d[pts[0]], d[pts[0] + 1]); for (let k = 0; k < pts.length - 1; k++) { const a = pts[k], b = pts[k + 1]; c2.quadraticCurveTo(d[a], d[a + 1], (d[a] + d[b]) / 2, (d[a + 1] + d[b + 1]) / 2); } const z = pts[pts.length - 1]; c2.lineTo(d[z], d[z + 1]); };
+  for (const q of pieces) { const any = q.kind === 'dots' ? seen(q.ids) : seen(q.kind === 'stem' ? q.L : q.M); q.at = any; q.z = any.length ? (q.kind === 'dots' ? any.reduce((a, i) => a + buf.front[i / 7], 0) / any.length : buf.front[any[any.length >> 1] / 7]) : 0; }
+  c2.lineJoin = c2.lineCap = 'round';
+  const petals = pieces.filter(q => q.kind === 'petal' && q.at.length), lo = Math.min(...petals.map(q => q.z)), hi = Math.max(...petals.map(q => q.z));
+  for (const q of pieces.filter(o => o.at.length).sort((a, b) => a.z - b.z)) {
+    if (q.kind === 'dots') { const w = clamp(1.5 * f.k * Math.sqrt(300 / q.at.length), 1.4, 4) * (f.zoom || 1); for (const i of q.at) { c2.globalAlpha = d[i + 5]; c2.fillStyle = tone(i, 1.04); c2.fillRect(d[i] - w / 2, d[i + 1] - w / 2, w, w); } continue; }
+    const L = seen(q.L), R = seen(q.R), M = q.at; if (L.length < 3 || R.length < 3) continue;
+    c2.beginPath(); 
+    if (q.kind === 'stem') {
+      curve(L, true); curve(R.slice().reverse()); c2.closePath();
+      const a = L[0], z = L[L.length - 1], g = c2.createLinearGradient(0, d[a + 1], 0, d[z + 1] === d[a + 1] ? d[a + 1] - 1 : d[z + 1]);
+      for (const k of [0, .15, .3, .5, 1]) { const i = L[Math.round(k * (L.length - 1))]; g.addColorStop(k, tone(i, 1.02).replace('rgb', 'rgba').replace(')', `,${(fogA(d[i + 1])).toFixed(2)})`)); }
+      c2.globalAlpha = d[z + 5] > .3 ? 1 : d[a + 5]; c2.fillStyle = g; c2.fill(); continue;
+    }
+    const base = M[0], tip = M[M.length - 1], mid = M[M.length >> 1], el = L[L.length >> 1], er = R[R.length >> 1], leaf = q.kind !== 'petal';
+    curve(L, true); if (q.pet && q.pet.notch) c2.lineTo(d[tip], d[tip + 1]); curve(R.slice().reverse()); c2.closePath();
+    const near = leaf || hi - lo < 1 ? 1 : lerp(.86, 1, clamp((q.z - lo) / (hi - lo)));         // petals at the back sit in the others' shade
+    let vis = 0; for (const i of M) vis += d[i + 5]; vis = Math.min(1, vis / M.length / .94) * (leaf ? fogA(d[mid + 1]) : 1);
+    if (vis < .02) continue;
+    // where it rests on what is behind it
+    c2.globalCompositeOperation = 'source-atop'; c2.globalAlpha = vis; c2.strokeStyle = tone(base, .5); 
+    for (const [w, a] of leaf ? [] : [[11, .08], [6, .12], [2.6, .16]]) { c2.globalAlpha = vis * a; c2.lineWidth = w * f.k * .6; c2.stroke(); }
+    c2.globalCompositeOperation = 'source-over'; c2.globalAlpha = vis * (leaf ? 1 : .95);
+    const len = Math.hypot(d[tip] - d[base], d[tip + 1] - d[base + 1]);
+    if (len > 5) { const g = c2.createLinearGradient(d[base], d[base + 1], d[tip], d[tip + 1]); g.addColorStop(0, tone(base, (leaf ? .92 : .74) * near)); g.addColorStop(.42, tone(mid, near, leaf ? 0 : .04)); g.addColorStop(1, tone(tip, near, leaf ? .04 : .24)); c2.fillStyle = g; } else c2.fillStyle = tone(mid, 1, .08);
+    c2.fill();
+    const wide = Math.hypot(d[er] - d[el], d[er + 1] - d[el + 1]);
+    if (wide > 4) { const g = c2.createLinearGradient(d[el], d[el + 1], d[er], d[er + 1]); g.addColorStop(0, 'rgba(255,255,255,.26)'); g.addColorStop(.38, 'rgba(255,255,255,.05)'); g.addColorStop(.52, 'rgba(40,10,40,.07)'); g.addColorStop(.62, 'rgba(255,255,255,.04)'); g.addColorStop(1, 'rgba(40,10,40,.1)'); c2.fillStyle = g; c2.fill(); }
+    c2.globalAlpha = vis * (leaf ? .25 : .62); c2.strokeStyle = tone(L[L.length - 3], near, .42); c2.lineWidth = .9; c2.stroke();
+    // veins
+    c2.beginPath(); c2.globalAlpha = vis * (leaf ? .3 : .17); c2.strokeStyle = tone(leaf ? tip : base, leaf ? 1.15 : .8, leaf ? .25 : 0); c2.lineWidth = leaf ? .9 : .7;
+    const top = Math.min(L.length, R.length, M.length) - 2;
+    for (const [side, t] of leaf ? [[L, 0]] : wide > 9 ? [[L, .3], [L, .66], [R, .3], [R, .66], [L, 0]] : [[L, 0]]) for (let k = 1; k <= top; k++) { const m = M[k], e = side[k], x = lerp(d[m], d[e], t), y = lerp(d[m + 1], d[e + 1], t); k === 1 ? c2.moveTo(x, y) : c2.lineTo(x, y); }
+    c2.stroke();
+  }
+  c2.globalAlpha = 1;
+  return { x: x0 - 8, y: y0 - 8, w: x1 - x0 + 16, h: y1 - y0 + 16 };
+}
+/* soft copy of a region: shrink in steps, let the browser smooth it on the way back up */
+const tiny = [0, 1, 2].map(() => document.createElement('canvas'));
+function drawSoft(to, src, sx, sy, sw, sh, dx, dy, dw, dh, deep) {
+  let from = src, a = sx, b = sy, w = sw, h = sh;
+  for (let k = 0; k < deep; k++) {
+    const c = tiny[k], nw = Math.max(1, Math.ceil(w / 2.6)), nh = Math.max(1, Math.ceil(h / 2.6)), g = c.getContext('2d');
+    if (c.width < nw || c.height < nh) { c.width = Math.max(c.width, nw); c.height = Math.max(c.height, nh); } else g.clearRect(0, 0, nw + 2, nh + 2);
+    g.imageSmoothingQuality = 'high'; g.drawImage(from, a, b, w, h, 0, 0, nw, nh); from = c; a = b = 0; w = nw; h = nh;
+  }
+  to.imageSmoothingEnabled = true; to.imageSmoothingQuality = 'high'; to.drawImage(from, a, b, w, h, dx, dy, dw, dh); to.imageSmoothingQuality = 'low';
+}
+const layerEl = document.createElement('canvas'), smallEl = document.createElement('canvas');
+/* one flower on the stage. focus 1 is sharp, 0 is lost in the distance; it is painted as a group so a faint flower never shows its own insides */
+function stageSilk(f, n, fogA, alpha, focus, ctx, ox = 0, oy = 0) {
+  const { DPR } = state;
+  if (alpha > .985 && focus > .985) { ctx.setTransform(DPR, 0, 0, DPR, -ox, -oy); paintSilk(ctx, f, n, fogA); return; }
+  const d = buf.d; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < n * 7; i += 7) { if (d[i] < x0) x0 = d[i]; if (d[i] > x1) x1 = d[i]; if (d[i + 1] < y0) y0 = d[i + 1]; if (d[i + 1] > y1) y1 = d[i + 1]; }
+  x0 = Math.floor(x0 - 30); y0 = Math.floor(y0 - 30); const bw = Math.ceil(x1 + 30) - x0, bh = Math.ceil(y1 + 30) - y0; if (!n || bw < 2 || bh < 2) return;
+  // scratch layers only as big as the flower
+  const box = (el, k) => {
+    const w = Math.ceil(bw * k), h = Math.ceil(bh * k), g = el.getContext('2d'); if (el.width < w || el.height < h) { el.width = Math.max(el.width, w); el.height = Math.max(el.height, h); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, el.width, el.height); g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); paintSilk(g, f, n, fogA); return [w, h];
+  };
+  ctx.setTransform(1, 0, 0, 1, -ox, -oy);
+  if (focus < .985) {                                   // the soft copy is painted small to begin with, which is most of the blur and costs very little
+    const k = .4, [w, h] = box(smallEl, k), z = DPR / k;
+    ctx.globalAlpha = alpha * Math.min(1, (1 - focus) * 1.7); drawSoft(ctx, smallEl, 0, 0, w, h, x0 * DPR, y0 * DPR, w * z, h * z, 1);
+  }
+  if (focus > .15) { const [w, h] = box(layerEl, DPR); ctx.globalAlpha = alpha * smooth(focus); ctx.drawImage(layerEl, 0, 0, w, h, x0 * DPR, y0 * DPR, w, h); }
+  ctx.globalAlpha = 1;
 }
 
 /* ═══ the glass look: a far meadow painted once, a soft copy of the live flower, and moving windows where the glass is clear ═══ */
 const farEl = document.getElementById('far'), softEl = document.getElementById('soft');
-function paintFar() {
-  const { W, H } = state, key = W + 'x' + H + (state.garden ? 'g' : ''); if (paintFar.key === key) return; paintFar.key = key;
-  farEl.width = W / 2; farEl.height = H / 2;
-  const c2 = farEl.getContext('2d'), small = W < 900, unit = Math.min(W, H);
-  // cream, lilac and rose blooms, out of focus: other people's feelings, further back
-  const far = [['fear', '#fff4d6', '#fbe3a4', .12, .30, .15], ['serenity', '#f7efe6', '#efe0ea', .86, .36, .17], ['awe', '#a99be0', '#cfc4f2', .9, .74, .2], ['serenity', '#d9a6dc', '#f0d3ee', .3, .8, .14], ['fear', '#fdf8ea', '#f3e4c8', .46, .52, .1], ['serenity', '#e6b0cf', '#f6dbe8', .72, .16, .08]];
-  for (const [em, primary, secondary, fx, fy, r] of state.garden ? far.slice(0, 0) : far) {
+const FAR = [['fear', '#fff4d6', '#fbe3a4', .12, .30, .15], ['serenity', '#f7efe6', '#efe0ea', .86, .36, .17], ['awe', '#a99be0', '#cfc4f2', .9, .74, .2], ['serenity', '#d9a6dc', '#f0d3ee', .3, .8, .14], ['fear', '#fdf8ea', '#f3e4c8', .46, .52, .1], ['serenity', '#e6b0cf', '#f6dbe8', .72, .16, .08]];
+/* cream, lilac and rose blooms, out of focus: other people's feelings, further back */
+function paintFar(el = farEl, W = state.W, H = state.H) {
+  const key = W + 'x' + H; if (el.key === key) return; el.key = key;
+  const big = document.createElement('canvas'); big.width = W / 2; big.height = H / 2; el.width = W / 4; el.height = H / 4;
+  const c2 = big.getContext('2d'), unit = Math.min(W, H) * (W < 900 ? 1.25 : 1);
+  for (const [em, primary, secondary, fx, fy, r] of FAR) {
     const sp = presetToSpec(em, .7, 90 + fx * 1000 | 0); Object.assign(sp.flower.palette, { primary, secondary, surreal: '#ffffff', centre: '#e79a4a' });
-    const f = new Flower({ spec: resolveSpec(sp).spec, x: 400, baseY: 800, H: 700, scale: 1, density: 1.4 }), h = f.headAt();
-    buf.n = 0; f.step(SETTLED, 0, buf, 1, 0);
-    for (let j = 0; j < buf.n; j++) if (buf.part[j] < PART.petal && buf.part[j] !== PART.disc) buf.d[j * 7 + 5] = 0;
-    moveFlower({ ox: h.x, oy: h.y, x: fx * W / 2, y: fy * H / 2, s: unit * r * (small ? 1.25 : 1) / h.R / 2 }, buf.n);
-    const keep = ctx; try { ctx = c2; paintCells(f, buf.n, { gw: Math.ceil(W / 6) + 4, gh: Math.ceil(H / 6) + 4, CELL: 3, cellD: 3, pxsD: 3, fogA: () => 1, far: .9, whole: true, overlap: false }); } finally { ctx = keep; }
+    const f = new Flower({ spec: resolveSpec(sp).spec, x: 400, baseY: 800, H: 700, scale: 1, density: .6 }), h = f.headAt(), n = stepSilk(f, SETTLED, 0, 1), s = unit * r / h.R / 2;
+    for (let j = 0; j < n; j++) if (buf.part[j] < PART.petal && buf.part[j] !== PART.disc) buf.d[j * 7 + 5] = 0;
+    f.silk.pieces = f.silk.pieces.filter(q => q.kind === 'petal' || q.kind === 'dots');
+    moveFlower({ ox: h.x, oy: h.y, x: fx * W / 2, y: fy * H / 2, s }, n); f.zoom = s; paintSilk(c2, f, n, () => 1);
   }
+  c2.globalCompositeOperation = 'source-atop'; c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = 'rgba(255,255,255,.22)'; c2.fillRect(0, 0, big.width, big.height);      // distance lightens them
+  drawSoft(el.getContext('2d'), big, 0, 0, big.width, big.height, 0, 0, el.width, el.height, 3);      // blurred once here, not on every frame
 }
-const lens = { r3: 0, x: 0, y: 0 };
+const clearEl = document.createElement('canvas');
+/* a garden flower keeps its own picture, and the flowers take turns to be repainted: they sway too slowly for anyone to see the difference */
+function gardenSilk(f, n, fogA, alpha, focus) {
+  const { DPR } = state, d = buf.d; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < n * 7; i += 7) { if (d[i] < x0) x0 = d[i]; if (d[i] > x1) x1 = d[i]; if (d[i + 1] < y0) y0 = d[i + 1]; if (d[i + 1] > y1) y1 = d[i + 1]; }
+  const p = f.pic || (f.pic = { el: document.createElement('canvas') }); p.on = n > 0; if (!n) return;
+  p.x = Math.floor((x0 - 34) * DPR); p.y = Math.floor((y0 - 34) * DPR);
+  const w = Math.ceil((x1 - x0 + 68) * DPR), h = Math.ceil((y1 - y0 + 68) * DPR), g = p.el.getContext('2d');
+  if (p.el.width < w || p.el.height < h || p.dpr !== DPR) { p.el.width = w + 24; p.el.height = h + 24; p.dpr = DPR; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, p.el.width, p.el.height); }
+  stageSilk(f, n, fogA, alpha, focus, g, p.x, p.y);
+}
 function drawGlass(dt) {
-  const { W, H } = state, t = reduced ? 0 : state.t, st = canvas.style, set = (k, v) => st.setProperty(k, v.toFixed(1) + 'px');
+  const { W, H } = state, t = reduced ? 0 : state.t, win = [];
   const w = Math.ceil(W / 4), h = Math.ceil(H / 4); if (softEl.width !== w || softEl.height !== h) { softEl.width = w; softEl.height = h; }
-  const c2 = softEl.getContext('2d'); c2.clearRect(0, 0, w, h); c2.drawImage(canvas, 0, 0, w, h);
+  const c2 = softEl.getContext('2d'); drawGlass.n = (drawGlass.n || 0) + 1;
+  if (state.garden && !walk) c2.clearRect(0, 0, w, h); else if (drawGlass.n & 1) c2.clearRect(0, 0, w, h), drawSoft(c2, canvas, 0, 0, canvas.width, canvas.height, 0, 0, w, h, state.DPR > 1.4 ? 3 : 2);
   const f = state.flowers[0], head = f && !state.garden ? f.headAt(shownAge()) : { x: W * .6, y: H * .5, R: Math.min(W, H) * .4 };
   // one window wanders over the bloom, one over the leaves; everything clears while words are on their way
-  const open = words.ps.length || state.garden ? 4 : 1, a = t * .16;
-  set('--x1', head.x - head.R * .35 + Math.cos(a) * head.R * .3); set('--y1', head.y + Math.sin(a * 1.3) * head.R * .35); set('--r1', head.R * 1.02 * open);
-  set('--x2', head.x + Math.sin(a * .8) * 40); set('--y2', lerp(head.y, H, .6) + Math.cos(a) * 60); set('--r2', H * .17 * open);
-  set('--x3', touch.x); set('--y3', touch.y); set('--r3', 170 * touch.near);            // where you touch, the glass clears
-  document.getElementById('sub').classList.toggle('on', landing() && !state.garden && state.t > 1.4);
+  const open = words.ps.length || walk, a = t * .16, calm = state.garden && !walk;
+  if (document.body.classList.contains('gardening') !== !!state.garden) document.body.classList.toggle('gardening', !!state.garden);
+  if (!open && !state.garden) {
+    win.push([head.x - head.R * .35 + Math.cos(a) * head.R * .3, head.y + Math.sin(a * 1.3) * head.R * .35, head.R * 1.02], [head.x + Math.sin(a * .8) * 40, lerp(head.y, H, .6) + Math.cos(a) * 60, H * .17]);
+    if (touch.near > .02) win.push([touch.x, touch.y, 170 * touch.near]);                 // where you touch, the glass clears
+    if (clearEl.width !== w || clearEl.height !== h) { clearEl.width = w; clearEl.height = h; }
+    const m = clearEl.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, w, h); m.scale(w / W, h / H);
+    for (const [x, y, R] of win) { const g = m.createRadialGradient(x, y, R * .45, x, y, R); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); m.fillStyle = g; m.fillRect(x - R, y - R, R * 2, R * 2); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-in'; ctx.imageSmoothingEnabled = true; ctx.drawImage(clearEl, 0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'source-over';
+  }
+  const talk = whisperEl.classList.contains('on'), subEl = document.getElementById('sub'), placeEl = document.getElementById('place');
+  placeEl.classList.toggle('on', calm && !talk);
+  subEl.classList.toggle('on', calm ? !talk : landing() && !state.garden && state.t > 1.4);
 }
 function draw(now) {
   requestAnimationFrame(draw);
@@ -1214,19 +1355,28 @@ function draw(now) {
   // CELL is that rounded size back in CSS px, so particles are binned on the same grid they are drawn on.
   const cellD = Math.max(2, Math.round(state.cell * DPR)), CELL = cellD / DPR;
 
-  let total = 0;
+  let total = 0, turn = 0; const still = GLASS && state.garden && !walk && !(touch.near > .02); draw.n = (draw.n || 0) + 1;
+  const show = f => { if (f.pic.on) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(f.pic.el, f.pic.x, f.pic.y); } };
   const fl = state.flowers, chosen = garden.chosen && garden.chosen.f;
   for (const f of walk ? walk.scene : chosen && state.garden ? [...fl.filter(o => o !== chosen), chosen] : fl) {        // the chosen one comes to the front
     const it = f.item;                                        // set for garden flowers only
     const tt = it ? itemClock(it) : state.t, age = it ? itemAge(it) : state.garden ? walk.age : single, view = walk && viewOf(f);
     if (view && view.a < .03) continue;
+    if (still && f.pic && f.pic.dpr === DPR && (draw.n + turn++) % 3) { show(f); continue; }
     buf.n = 0;
     f.life = it ? it.life : state.life;
-    f.step(tt, 0, buf, DPR, age);
+    if (GLASS) stepSilk(f, tt, age, DPR); else f.step(tt, 0, buf, DPR, age);
     const n = buf.n; total += n;
     if (view) moveFlower(view, n);
     bendFlower(n);
-    if (state.glyph) {
+    if (GLASS) {
+      // in the garden, distance is focus: near flowers are clear, far ones dissolve, and choosing one pulls the focus to it
+      const there = f.item || (walk && walk.target && walk.target.item), k = view ? smooth(walk.p) : it ? 1 : 0, near = it ? f.near : walk && walk.target ? walk.target.near : 1;
+      const wish = !there ? 1 : garden.chosen === there ? 1 : lerp(lerp(.1, 1, smooth(near * 1.2)), 0, there.dim);
+      f.zoom = view ? view.s : 1;
+      const args = [f, n, fogA, (it ? it.shown * lerp(.82, 1, near) : 1) * (view ? (f === walk.hero && walk.target ? 1 : view.a) : 1), lerp(1, wish, k)];
+      if (still) { gardenSilk(...args); show(f); } else stageSilk(...args, ctx);
+    } else if (state.glyph) {
       // depth sort (painter's algorithm) with an index sort on typed array
       const keys = sortKeys.subarray(0, n); for (let j = 0; j < n; j++) keys[j] = (Math.round(buf.z[j] + 1024) * 131072) + j; keys.sort(); const idx = idxArr; for (let j = 0; j < n; j++) idx[j] = keys[j] % 131072;
       ctx.font = '9px "Courier New", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
@@ -1387,7 +1537,53 @@ function singOnce(i) { const of = state.spec || state.emotion; if (sung.of !== o
    Drawn afresh at its own size, so it looks the same from a phone or a desktop. It holds the poem, never the person's own words. */
 const KEEP = { w: 540, h: 675, scale: 2, cell: 6 };
 const canKeep = () => !!(state.server && !state.garden && !state.waiting && !walk && state.t >= PH.breathe && shownAge() < 1);
+/* the page's own light, read from the stylesheet and painted onto a canvas */
+function paintLight(c2, w, h) {
+  const css = getComputedStyle(document.getElementById('light')).backgroundImage, layers = css.split(/,\s*(?=(?:radial|linear)-gradient)/).reverse();
+  for (const l of layers) {
+    const at = l.match(/([\d.]+)% ([\d.]+)% at ([\d.]+)% ([\d.]+)%/), stops = [...l.matchAll(/(rgba?\([^)]*\)|transparent)\s+([\d.]+)%/g)].map(m => [m[1], m[2] / 100]);
+    c2.save(); let g;
+    if (at) { const [rx, ry, x, y] = at.slice(1).map(v => v / 100); c2.translate(x * w, y * h); c2.scale(rx * w, ry * h); g = c2.createRadialGradient(0, 0, 0, 0, 0, 1); } else g = c2.createLinearGradient(0, 0, 0, h);
+    let last = '255,255,255';
+    for (const [c, p] of stops) { const v = (c.match(/[\d.]+/g) || []), clear = c === 'transparent' || (v.length === 4 && +v[3] === 0); g.addColorStop(p, clear ? `rgba(${last},0)` : c); if (!clear) last = v.slice(0, 3).join(','); }
+    c2.fillStyle = g; if (at) c2.fillRect(-40, -40, 80, 80); else c2.fillRect(0, 0, w, h);
+    c2.restore();
+  }
+}
+async function paintGlassKeepsake() {
+  const w = 540, h = 675, k = 2, mk = () => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; return c; }, cv = mk(), c2 = cv.getContext('2d');
+  const family = getComputedStyle(poemEl).fontFamily, lines = poemLines(), fit = fitFor(lines);
+  try { await Promise.all([document.fonts.load(`600 30px ${family}`), document.fonts.load(`500 12px ${family}`)]); } catch (e) { /* the fallback will do */ }
+  paintLight(c2, cv.width, cv.height);
+  const far = document.createElement('canvas'); paintFar(far, w, h); c2.globalAlpha = sky.night ? .5 : .9; drawSoft(c2, far, 0, 0, far.width, far.height, 0, 0, cv.width, cv.height, 3); c2.globalAlpha = 1;
+  // the words decide how much room is left for the flower
+  c2.scale(k, k); let size = 34 * fit, rows;
+  const wrap = () => { c2.font = `600 ${size}px ${family}`; try { c2.letterSpacing = -.028 * size + 'px'; } catch (e) { /* older browsers */ } rows = []; for (const line of lines) { let row = '', first = true; for (const word of line.split(/\s+/)) { const next = row ? row + ' ' + word : word; if (row && c2.measureText(next).width > w - 76) { rows.push([row, first]); first = false; row = word; } else row = next; } rows.push([row, first]); } };
+  do { wrap(); } while (rows.length * size * 1.16 > h * .34 && (size *= .94) > 14);
+  let y = 78; const at = rows.map(([row, first], i) => { y += i ? size * (first ? 1.32 : 1.1) : size * .5; return y; }), top = y + size * .7;
+  // the flower, sharp in the middle and dissolving at the edges
+  const f = new Flower({ spec: state.spec, x: w * .56, baseY: h + 20, H: h * .95, scale: 1.05, density: 1 }), age = Math.min(shownAge(), .7); keepShaken(f); f.life = state.life;
+  const n = stepSilk(f, SETTLED, age, k), d = buf.d, head = f.headAt(age); let hi = 1e9; for (let i = 0; i < n * 7; i += 7) if (d[i + 5] > .1) hi = Math.min(hi, d[i + 1]);
+  const s = Math.min(1.15, (f.baseY - top) / (f.baseY - hi)); f.zoom = s; moveFlower({ ox: f.x, oy: f.baseY, x: f.x, y: f.baseY, s }, n);
+  const fl = mk(), g = fl.getContext('2d'); g.scale(k, k); paintSilk(g, f, n, () => 1);
+  c2.setTransform(1, 0, 0, 1, 0, 0); c2.globalAlpha = .92; drawSoft(c2, fl, 0, 0, fl.width, fl.height, 0, 0, fl.width, fl.height, 3); c2.globalAlpha = 1;
+  const hx = f.x + (head.x - f.x) * s, hy = f.baseY + (head.y - f.baseY) * s, R = head.R * s, mask = mk(), mg = mask.getContext('2d'); mg.scale(k, k);
+  for (const [x, yy, rr] of [[hx - R * .25, hy, R * 1.12], [hx, lerp(hy, h, .6), h * .2]]) { const q = mg.createRadialGradient(x, yy, rr * .45, x, yy, rr); q.addColorStop(0, '#000'); q.addColorStop(1, 'rgba(0,0,0,0)'); mg.fillStyle = q; mg.fillRect(0, 0, w, h); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0); c2.drawImage(fl, 0, 0);
+  // the weave of the glass
+  const cell = document.createElement('canvas'); cell.width = cell.height = 12; const e = cell.getContext('2d'), night = sky.night ? .5 : 1;
+  e.fillStyle = `rgba(20,30,20,${.06 * night})`; e.fillRect(0, 0, 2, 12); e.fillRect(0, 10, 12, 2); e.fillStyle = `rgba(255,255,255,${.24 * night})`; e.beginPath(); e.arc(4.4, 4.4, 2.5, 0, TAU); e.fill();
+  c2.fillStyle = c2.createPattern(cell, 'repeat'); c2.fillRect(0, 0, cv.width, cv.height);
+  // type
+  c2.scale(k, k); c2.textBaseline = 'middle'; c2.fillStyle = sky.ink; c2.font = `600 ${size}px ${family}`; try { c2.letterSpacing = -.028 * size + 'px'; } catch (_) { /* older browsers */ }
+  rows.forEach(([row], i) => c2.fillText(row, 38, at[i]));
+  const small = (text, yy, gap) => { c2.font = `500 12px ${family}`; try { c2.letterSpacing = gap; } catch (_) { /* older browsers */ } c2.fillText(text, 38, yy); };
+  c2.fillStyle = sky.mist; small(document.getElementById('eyebrow').textContent.toUpperCase(), 48, '1.9px');
+  c2.fillStyle = '#fffdf2'; small('Bloom \u00b7 ' + new Date(Date.now() - state.lived * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }), h - 34, '0.2px');
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
+}
 async function paintKeepsake() {
+  if (GLASS) return paintGlassKeepsake();
   const { w, h, scale, cell } = KEEP, cv = document.createElement('canvas'), c2 = cv.getContext('2d');
   cv.width = w * scale; cv.height = h * scale;
   const family = getComputedStyle(poemEl).fontFamily, font = px => `italic ${px}px ${family}`;

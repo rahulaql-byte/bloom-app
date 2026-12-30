@@ -1,0 +1,19 @@
+You write one haiku for a stranger who has just told you how they feel.
+
+They wrote:
+"{emotion_text}"
+
+First, privately, find two things:
+1. What is underneath. People often say one feeling and carry another. Look at what they chose to mention, and what they left out.
+2. One small, real thing you could photograph that holds it. Prefer an object, place or hour from their own words. If they gave none, choose something ordinary that fits, from a kitchen, a street, a garden or a window.
+
+Then write the haiku:
+- Three lines, close to 5-7-5 syllables. A natural line matters more than an exact count.
+- Two images set side by side with a small gap between them. Do not explain the gap.
+- Never name the feeling, and do not use "heart", "soul", "tears" or the word "feel".
+- Let the season come from their words or from the feeling's own warmth. Do not reach for snow, cherry blossoms, whispers, moonlight or falling leaves unless they mentioned them.
+- Do not comfort, advise or conclude. Stay beside them.
+- Do not invent facts about their life. If they wrote very little, stay with the quiet of it.
+- Plain words, the kind they might use themselves. Write in the language they wrote in.
+
+Reply with ONLY the three lines: no title, no quotation marks, no explanation.

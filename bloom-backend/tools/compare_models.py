@@ -32,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 from dotenv import load_dotenv  # noqa: E402
 
@@ -42,6 +42,7 @@ import replicate  # noqa: E402
 
 import ai_pipeline  # noqa: E402
 import flower_spec  # noqa: E402
+from chance import chance_flower  # noqa: E402
 
 LIVE = flower_spec._MODEL
 # Names on Replicate change. Each is looked up before the run, and one that is not there is skipped with a note.
@@ -163,7 +164,9 @@ def came_back(flowers: list[dict]) -> list[dict]:
 
 def make_flower(model: str, which: str, kind: str, words: str, poem: list[str], turn: int = 0) -> dict:
     job.model, job.turn = model, turn
-    if kind == "open":
+    if kind == "chance":
+        spec = chance_flower(f"{words}|{turn}")
+    elif kind == "open":
         spec = flower_spec.generate_open_flower(words, "\n".join(poem))
         spec["made"]["model"] = model
     else:
@@ -175,7 +178,7 @@ def report(results: list[dict], missing: list[tuple], sentences: list[str], out:
     cases = []
     for words in sentences:
         mine = [r for r in results if r["words"] == words]
-        flowers = [{"id": f'{r["model"]}|{r["prompt"]}|{r["kind"]}' + (f'|{r["turn"]}' if r.get("turn") else ""), "who": f'{r["kind"]} flower \u00b7 {r["model"]}' + (f' \u00b7 {r["prompt"]} haiku prompt' if r["prompt"] != "current" else ""),
+        flowers = [{"id": f'{r["model"]}|{r["prompt"]}|{r["kind"]}' + (f'|{r["turn"]}' if r.get("turn") else ""), "who": "chance flower \u00b7 no AI" if r["kind"] == "chance" else f'{r["kind"]} flower \u00b7 {r["model"]}' + (f' \u00b7 {r["prompt"]} haiku prompt' if r["prompt"] != "current" else ""),
                     "spec": {k: r["spec"][k] for k in ("schema", "seed", "flower")}, "read": r["spec"]["interpretation"]["summary"], "why": r["spec"]["rationale"]} for r in mine]
         poems = {f'{r["model"]}|{r["prompt"]}|haiku': {"id": f'{r["model"]}|{r["prompt"]}|haiku', "who": f'haiku \u00b7 {r["model"]} \u00b7 {r["prompt"]} prompt', "poem": r["poem"]} for r in mine}
         poems = list(poems.values())
@@ -238,7 +241,7 @@ def main() -> int:
     ap.add_argument("--new", action="store_true", help="write new sentences instead of using your last ones")
     ap.add_argument("--models", default=LIVE, help='names on Replicate, or "all" for the built-in list')
     ap.add_argument("--prompts", default="current", help="current, new")
-    ap.add_argument("--flowers", default="guided,open", help="guided, open")
+    ap.add_argument("--flowers", default="guided,open", help="guided, open, chance (made at random without AI, no cost)")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     if not 1 <= a.repeat <= 20:
@@ -256,8 +259,8 @@ def main() -> int:
     call = pretend if a.dry_run else ask
     split = lambda text: [x.strip() for x in text.split(",") if x.strip()]  # noqa: E731
     models, prompts, kinds = MODELS if a.models == "all" else split(a.models), split(a.prompts), split(a.flowers)
-    if set(prompts) - set(PROMPTS) or set(kinds) - {"guided", "open"}:
-        ap.error("--prompts takes current,new and --flowers takes guided,open")
+    if set(prompts) - set(PROMPTS) or set(kinds) - {"guided", "open", "chance"}:
+        ap.error("--prompts takes current,new and --flowers takes guided,open,chance")
     if not a.dry_run:
         models = [m for m in models if find(m)]
     flower_spec._call_model = lambda prompt: call(job.model, prompt, system=flower_spec._system_prompt(), temperature=0.8)
@@ -296,7 +299,7 @@ def main() -> int:
         return keep((m, PROMPTS[p], k, system, w, "\n".join(poem), *([f"turn {turn}"] if turn else [])), lambda: make_flower(m, p, k, w, poem, turn))
 
     wanted = [(m, p, w) for w in sentences for m in models for p in prompts]
-    print(f"About {len(wanted) * (1 + len(kinds) * a.repeat)} model calls, fewer if some are already done. This can take a few minutes.")
+    print(f"About {len(wanted) * (1 + sum(k != "chance" for k in kinds) * a.repeat)} model calls, fewer if some are already done. This can take a few minutes.")
     done, failed, missing = [], 0, []
     problems = out / "problems.json"
     problems.unlink(missing_ok=True)

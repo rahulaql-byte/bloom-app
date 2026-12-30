@@ -1643,6 +1643,14 @@ async function paintGlassKeepsake() {
   c2.fillStyle = '#fffdf2'; small('Bloom \u00b7 ' + new Date(Date.now() - state.lived * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }), h - 34, '0.2px');
   return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
 }
+/* one finished flower on a clear ground, w x h CSS px at k device px. All are drawn at one scale, so a small flower stays small. */
+function paintPortrait(input, w, h, k) {
+  const { spec } = resolveSpec(input, { legibility: !(input && input.flower && input.flower.form) }), z = h / 540, cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  const f = new Flower({ spec, x: w / z / 2, baseY: 536, H: 600, scale: 1, density: .6 }), c2 = cv.getContext('2d'); f.life = 86400;
+  const n = stepSilk(f, SETTLED, 0, k), d = buf.d; let x0 = 1e9, x1 = -1e9, y0 = 1e9; for (let i = 0; i < n * 7; i += 7) { x0 = Math.min(x0, d[i]); x1 = Math.max(x1, d[i]); y0 = Math.min(y0, d[i + 1]); }
+  const room = w / z, fit = Math.min(1, room / (x1 - x0 + 12), 532 / (540 - y0)), wide = (x1 - x0) * fit, left = clamp(f.x + (x0 - f.x) * fit, 6, Math.max(6, room - wide - 6));      // the rare flower too big for its place is made to fit
+  f.zoom = fit; moveFlower({ ox: x0, oy: 536, x: left, y: 536, s: fit }, n); c2.scale(k * z, k * z); paintSilk(c2, f, n, () => 1); return cv;
+}
 async function paintKeepsake() {
   if (GLASS) return paintGlassKeepsake();
   const { w, h, scale, cell } = KEEP, cv = document.createElement('canvas'), c2 = cv.getContext('2d');
@@ -1945,6 +1953,16 @@ if (q.get('dev') === '1') {
   show();
 }
 if (q.get('t')) { state.t = +q.get('t'); poemEl.classList.add('instant'); updatePoem(state.t); }
+/* ?studio=1: a page that holds this one in a frame can ask for finished flowers (the Emotional Atlas does). Nothing else runs here. */
+if (q.get('studio') === '1') {
+  addEventListener('message', async e => {
+    const m = e.data; if (!m || m.ask !== 'portrait' || !e.source) return;
+    try { const img = await createImageBitmap(paintPortrait(m.spec, m.w, m.h, m.k)); e.source.postMessage({ portrait: m.id, img }, '*', [img]); }
+    catch (err) { e.source.postMessage({ portrait: m.id, problem: String(err && err.message || err) }, '*'); }
+  });
+  if (parent !== window) parent.postMessage({ studio: 'ready' }, '*');
+  return;
+}
 requestAnimationFrame(draw);
 state.from = q.get('from') || ''; updateNav();
 if (q.get('flower')) growFromId(q.get('flower'));

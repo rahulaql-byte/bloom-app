@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emotional Atlas</title>
+<meta name="theme-color" content="#e9ecd2">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1d271f;--quiet:#3f4d42;--gut:clamp(18px,3.4vw,52px);--cell:108px}
+*{box-sizing:border-box;margin:0}
+html{background:#a9c6b4;-webkit-text-size-adjust:100%}
+body{min-height:100vh;color:var(--ink);font:400 1rem/1.5 'Bricolage Grotesque',system-ui,sans-serif;font-kerning:normal;padding-bottom:132px}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 50% at 8% 4%,#fbf6d6 0,#fbf6d600 100%),radial-gradient(55% 60% at 96% 10%,#a9c8dd 0,#a9c8dd00 100%),radial-gradient(40% 34% at 82% 92%,#c9bfe0 0,#c9bfe000 100%),linear-gradient(#e6ecd3,#c3d9c4 60%,#a9c6b4)}
+header{padding:clamp(24px,4.5vh,52px) var(--gut) 12px}
+.name{font-size:.9375rem;font-weight:500;color:var(--quiet)}
+h1{font-size:clamp(1.75rem,1.1rem + 2.5vw,3.25rem);font-weight:600;line-height:1.08;letter-spacing:-.028em;max-width:22em;margin:.35em 0 .4em;overflow-wrap:anywhere;text-wrap:balance}
+.lead{color:var(--quiet);max-width:38em}
+.dry{display:inline-block;background:#ffe3a3;color:#1d271f;padding:6px 14px;border-radius:12px;margin-bottom:14px}
+#field{list-style:none;padding:8px var(--gut) 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell),1fr));gap:18px 2px}
+#field button{all:unset;display:block;width:100%;cursor:pointer;border-radius:16px;transition:opacity .7s,transform .5s cubic-bezier(.16,1,.3,1)}
+#field canvas{display:block;width:100%;aspect-ratio:3/4;opacity:0;transform:translateY(8px) scale(.94);transform-origin:50% 100%;transition:opacity 1.1s,transform 1.4s cubic-bezier(.16,1,.3,1)}
+#field .here canvas{opacity:1;transform:none}
+#field .dim button{opacity:.1}
+#field button:hover{transform:scale(1.08)}
+:focus-visible{outline:2px solid var(--ink)!important;outline-offset:3px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px var(--gut) calc(14px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;justify-content:space-between;background:#dfe9d8f2;border-top:1px solid #1d271f1f}
+.set{display:flex;gap:8px;align-items:center;min-width:0}
+.pill{font:inherit;font-size:.9375rem;font-weight:500;color:inherit;background:#fffb;border:1px solid #1d271f3d;border-radius:99px;min-height:44px;padding:0 17px;cursor:pointer;white-space:nowrap}
+.pill:hover{background:#fff}.pill[aria-pressed=true],.pill.go{background:var(--ink);color:#f6f3e8;border-color:var(--ink)}
+#words{overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px;flex:1 1 320px}#words::-webkit-scrollbar{display:none}
+#words .pill span{font-weight:400;opacity:.75;margin-left:6px;font-variant-numeric:tabular-nums}
+.colophon{padding:0 var(--gut) 24px;font-size:.875rem;color:var(--quiet);max-width:62em}
+dialog{border:0;padding:0;color:inherit;background:none;max-width:none;max-height:none}
+dialog::backdrop{background:#1d271f73}
+#one{margin:auto;width:min(880px,calc(100vw - 28px));max-height:calc(100dvh - 28px);background:#edf1df;border-radius:26px;overflow:auto}
+#one .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(560px,80dvh)}
+#one figure{background:linear-gradient(170deg,#f6f3d6,#bcd6d6 60%,#a4c5ad);display:flex;align-items:flex-end;justify-content:center;padding:20px 12px 0}
+#one canvas{width:100%;max-width:400px;max-height:70dvh;object-fit:contain;object-position:50% 100%;display:block}
+#one .t{padding:26px 28px 24px;display:flex;flex-direction:column;gap:14px}
+#one h2{font-size:clamp(1.375rem,1rem + 1.3vw,1.875rem);font-weight:600;line-height:1.16;letter-spacing:-.022em}
+#one nav{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+#truth[open]{position:fixed;inset:0;width:100vw;height:100dvh;background:#1d271f;color:#f6f3e8;display:grid;align-content:center;gap:26px;padding:var(--gut);overflow:auto}
+#truth p{color:#c9d2c3;max-width:40em}#truth h2{font-size:clamp(1.875rem,1.1rem + 3vw,4rem);font-weight:600;line-height:1.06;letter-spacing:-.03em;max-width:20em;overflow-wrap:anywhere;text-wrap:balance}
+#truth .pill{justify-self:start;background:#f6f3e8;color:var(--ink)}#truth :focus-visible{outline-color:#f6f3e8!important}
+.studio{position:fixed;width:400px;height:640px;left:-2000px;top:0;border:0;visibility:hidden}
+.quiet{color:var(--quiet)}
+@media(max-width:640px){:root{--cell:84px}body{padding-bottom:250px}#field{gap:14px 0}.bar{gap:10px}#words:empty{display:none}.set{width:100%}.set+.set{flex-wrap:wrap}.set+.set .pill{flex:1 1 40%}.set+.set .go{flex-basis:100%}#words{flex-basis:100%;margin-right:calc(-3px - var(--gut))}#one .in{grid-template-columns:1fr}#one canvas{max-height:44dvh}#one .t{padding:20px 20px 18px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}#field canvas{transform:none}}
+</style>
+<header>
+  <p class="name">Emotional Atlas</p>
+  <h1 id="sentence"></h1>
+  <p class="lead" id="lead" aria-live="polite"></p>
+</header>
+<main>
+  <ul id="field" aria-label="Flowers"></ul>
+  <p class="colophon" id="colophon"></p>
+</main>
+<div class="bar">
+  <div class="set" id="words" role="group" aria-label="Words the AI repeated"></div>
+  <div class="set"><button class="pill" id="chance" aria-pressed="false">Without AI</button><button class="pill" id="colour" aria-pressed="false">By colour</button><button class="pill go" id="ask">What did they mean?</button></div>
+</div>
+<dialog id="one" aria-labelledby="said"><div class="in"><figure><canvas id="big" width="800" height="1067" role="img" aria-label="The flower, close up"></canvas></figure><div class="t"><p class="quiet" id="which"></p><h2 id="said"></h2><p id="why"></p><nav><button class="pill" id="prev">Previous</button><button class="pill" id="next">Next</button><button class="pill" id="shut">Close</button></nav></div></div></dialog>
+<dialog id="truth" aria-labelledby="meant"><p id="again"></p><h2 id="meant"></h2><p>The AI was never told this.</p><button class="pill" id="back">Back to the flowers</button></dialog>
+<iframe class="studio" id="studio" title="" aria-hidden="true" tabindex="-1" src="flower.html?studio=1&sky=day"></iframe>
+<script src="data.js"></script>
+<script>
+const A=window.ATLAS,$=id=>document.getElementById(id),studio=$("studio"),field=$("field"),K=Math.min(2,Math.max(1,devicePixelRatio||1));
+let mode="answers",word=null,byColour=false,order=[],open=0,job=0;const waiting=new Map(),drawn={answers:[],chance:[]},cells=[];
+
+/* flowers are drawn one at a time by the same code the live site uses, inside a hidden frame */
+let ready;const studioReady=new Promise(ok=>ready=ok);
+addEventListener("message",e=>{if(e.source!==studio.contentWindow)return;const m=e.data||{};if(m.studio==="ready")return ready();const w=waiting.get(m.portrait);if(w){waiting.delete(m.portrait);m.img?w[0](m.img):w[1](new Error(m.problem))}});
+const portrait=async(spec,w,h,k)=>{await studioReady;return new Promise((ok,no)=>{const id=++job;waiting.set(id,[ok,no]);studio.contentWindow.postMessage({ask:"portrait",id,spec,w,h,k},"*")})};
+function put(canvas,img){canvas.width=img.width;canvas.height=img.height;canvas.getContext("2d").drawImage(img,0,0)}
+
+const list=()=>A[mode],has=(x,w)=>(x.read.toLowerCase().match(/\p{L}+/gu)||[]).includes(w);
+function hue(x){const c=x.spec.flower.palette.primary,[r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255),hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;if(d<.08)return 7+hi;return((hi===r?(g-b)/d:hi===g?2+(b-r)/d:4+(r-g)/d)+6.5)%6+(hi/100)}
+function lead(){const n=list().length;$("lead").textContent=mode==="chance"?`No AI. ${n} flowers, with every number and colour drawn by chance. Do any of them feel right?`:word?`The AI used “${word}” in ${A.answers.filter(x=>has(x,word)).length} of ${n} answers.`:n===1?"An AI was given this sentence once. This flower is its answer.":`An AI was given this sentence ${n} times. Each flower is one answer.`}
+function layout(){
+ order=list().map((_,i)=>i);if(byColour)order.sort((a,b)=>hue(list()[a])-hue(list()[b]));
+ field.replaceChildren(...order.map((i,at)=>{const li=document.createElement("li"),b=document.createElement("button"),c=document.createElement("canvas");c.width=3;c.height=4;b.append(c);li.append(b);
+  b.setAttribute("aria-label",mode==="chance"?`Chance flower ${i+1}`:`Answer ${i+1}: ${list()[i].read||"no words"}`);b.onclick=()=>show(at);
+  if(drawn[mode][i]){put(c,drawn[mode][i]);li.className="here"}return cells[at]=li}));
+ mark();lead()}
+function mark(){order.forEach((i,at)=>cells[at].classList.toggle("dim",mode==="answers"&&!!word&&!has(list()[i],word)));for(const b of $("words").children)b.setAttribute("aria-pressed",b.dataset.w===word)}
+let turn=0;
+async function grow(){const me=++turn,m=mode;for(const i of[...order]){if(drawn[m][i])continue;let img;try{img=await portrait(A[m][i].spec,150,200,K)}catch(e){console.warn("flower",i+1,e.message);continue}drawn[m][i]=img;if(mode===m){const li=cells[order.indexOf(i)];put(li.querySelector("canvas"),img);requestAnimationFrame(()=>li.classList.add("here"))}if(me!==turn)return}}
+function show(at){open=(at+order.length)%order.length;const i=order[open],x=list()[i],c=$("big");$("which").textContent=mode==="chance"?`Chance flower ${i+1} of ${order.length}`:`Answer ${i+1} of ${order.length}`;$("said").textContent=mode==="chance"?"Nobody thought of this flower.":x.read||"It gave no words.";$("why").textContent=x.why;
+ c.getContext("2d").clearRect(0,0,c.width,c.height);if(!$("one").open)$("one").showModal();portrait(x.spec,400,533,2).then(img=>{if(order[open]===i&&list()[i]===x)put(c,img)}).catch(()=>{})}
+$("prev").onclick=()=>show(open-1);$("next").onclick=()=>show(open+1);$("shut").onclick=()=>$("one").close();$("back").onclick=()=>$("truth").close();
+$("one").onclick=e=>{if(e.target===$("one"))$("one").close()};$("one").onkeydown=e=>{if(e.key==="ArrowLeft")show(open-1);if(e.key==="ArrowRight")show(open+1)};
+$("one").onclose=()=>cells[open]&&cells[open].firstChild.focus({preventScroll:true});
+$("chance").onclick=()=>{mode=mode==="chance"?"answers":"chance";word=null;$("chance").setAttribute("aria-pressed",mode==="chance");for(const b of $("words").children)b.disabled=mode==="chance";$("words").style.opacity=mode==="chance"?.35:1;layout();grow()};
+$("colour").onclick=()=>{byColour=!byColour;$("colour").setAttribute("aria-pressed",byColour);layout();grow()};
+$("ask").onclick=()=>$("truth").showModal();
+if(!A)$("lead").textContent="data.js is missing, so there is nothing to show.";
+else{
+ $("sentence").textContent=`“${A.sentence}”`;$("again").textContent=`“${A.sentence}”`;$("meant").textContent=A.meant;if(!A.meant)$("ask").hidden=true;
+ if(A.dry){const p=document.createElement("p");p.className="dry";p.textContent="Made-up answers. This only shows how the page works.";document.querySelector("header").prepend(p)}
+ for(const[w,n]of A.words){const b=document.createElement("button"),s=document.createElement("span");b.className="pill";b.dataset.w=w;s.textContent=n;b.append(w,s);b.setAttribute("aria-label",`${w}, in ${n} answers`);b.onclick=()=>{word=word===w?null:w;mark();lead()};$("words").append(b)}
+ $("colophon").textContent=`Made with ${A.made.model}, temperature ${A.made.temperature}, prompt ${A.made.prompt}, ${new Date(A.made.day+"T12:00").toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})}. The AI was given no list of flowers and no guide to feelings.`+(A.refused?` ${A.refused} ${A.refused===1?"answer was":"answers were"} incomplete and could not be drawn.`:"");
+ layout();grow()}
+</script>
+</html>

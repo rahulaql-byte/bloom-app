@@ -1217,7 +1217,7 @@ function rebuild(restart = true) {
   if (restart) { state.t = 0; if (!state.server || shortLife()) state.lived = 0; poemEl.classList.remove('instant'); }
   if (reduced) state.t = SETTLED;
   layoutPoem(); layoutGarden();
-  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = STUDY ? (document.getElementById('st-agree').checked ? 'one sentence is enough\u2026' : 'tick the box above to begin') : landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = state.garden ? 'Each flower is a feeling. Choose one to read its poem.' : STUDY && landing() ? 'It becomes a poem and a flower. Then we ask you a few short questions.' : landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; if (state.garden) { const pl = document.getElementById('place'); sub.style.top = pl.offsetTop + pl.offsetHeight + 12 + 'px'; } }
+  if (GLASS) { paintFar(); const sub = document.getElementById('sub'); document.getElementById('feel-text').placeholder = STUDY ? (document.getElementById('st-agree').checked ? 'one sentence is enough\u2026' : 'tick the box above to begin') : landing() ? 'a few honest words\u2026' : 'how are you feeling?'; sub.textContent = state.garden ? 'Each flower is a feeling. Choose one to read its poem.' : STUDY && landing() ? 'It becomes a poem and a flower. We ask a few short questions along the way.' : landing() ? 'Write it down. It grows into a flower, and lives for a day.' : ''; if (state.garden) { const pl = document.getElementById('place'); sub.style.top = pl.offsetTop + pl.offsetHeight + 12 + 'px'; } }
   document.getElementById('fog').classList.toggle('deep', state.garden);
 }
 
@@ -1935,14 +1935,14 @@ const plantError = e => e.name === 'AbortError' ? 'that took too long. try again
 async function growFromFeeling(text) {
   text = (text || '').trim();
   if (!text || state.waiting || state.planting) return;
-  if (STUDY && !study.mayStart()) return;
+  if (STUDY) return void (study.mayStart() && study.grow(text));
   feelText.value = text; feelNote.textContent = '';                            // the note goes first: it moves the box the words are leaving
   releaseWords(text); feelText.value = '';
   if (state.garden) return plantInGarden(text);
   state.from = '';
   beginWaiting('reading your words…');
   aimWords(state.flowers[0].x, state.flowers[0].baseY - 2, true);
-  try { showFlower(await plantRequest(text), true); landWords(); if (STUDY) study.begin(); } catch (e) { failWaiting(plantError(e)); giveBack(text); }
+  try { showFlower(await plantRequest(text), true); landWords(); } catch (e) { failWaiting(plantError(e)); giveBack(text); }
 }
 /* planting failed: the pixels fall away and the sentence is back in the box, ready to send again */
 function giveBack(text) { if (words.ps.length) words.lost = 0; if (!feelText.value) feelText.value = text; }
@@ -1995,10 +1995,11 @@ if (q.get('studio') === '1') {
   if (parent !== window) parent.postMessage({ studio: 'ready' }, '*');
   return;
 }
-/* the study asks, in this order: what the person felt, how close the poem and the flower came (shuffled), anything to add. Each answer is saved as it is given. */
+/* the study asks what the person felt before anything grows, so the poem and flower cannot colour it. Then how close the poem and the flower came (shuffled),
+   and anything to add. The AI works from the sentence while the first question is being answered; it is never given the feeling. */
 const study = STUDY && (() => {
   const $ = id => document.getElementById(id), ask = $('st-ask'), text = $('st-text'), choices = $('st-choices'), go = $('st-go'), note = $('st-note'), quote = $('st-quote');
-  let id = null, steps = [], timer = 0, busy = false;
+  let id = null, steps = [], timer = 0, busy = false, felt = {};
   document.body.classList.add('studying'); $('study').hidden = false;
   // nothing can be written or sent until the person has agreed; a reload never carries the last person's tick over
   const agree = $('st-agree'), gate = () => { feelText.disabled = !agree.checked; if (!state.waiting) feelGo.disabled = !agree.checked; feelText.placeholder = agree.checked ? 'one sentence is enough\u2026' : 'tick the box above to begin'; };
@@ -2020,9 +2021,9 @@ const study = STUDY && (() => {
     choices.hidden = !picks.length; choices.replaceChildren(...picks); go.hidden = !buttons.length; go.replaceChildren(...buttons);
     ask.hidden = false; ask.scrollTop = 0; (write ? text : $('st-q')).focus({ preventScroll: true });
   };
-  const feeling = () => page('What was the feeling behind your sentence?', { write: true, buttons: [button('Next', () => {
-    const feeling = text.value.trim(); if (!feeling) { note.textContent = 'A word or two is enough.'; return text.focus(); }
-    save({ feeling, asked_first: study.first }, next); }, true)] });
+  const askFeeling = () => new Promise(done => { page('Before it grows, what was the feeling behind your sentence?', { write: true, buttons: [button('Now grow it', () => {
+    const said = text.value.trim(); if (!said) { note.textContent = 'A word or two is enough.'; return text.focus(); }
+    done(said); }, true)] }); note.textContent = 'The AI is not told this.'; });
   const close = what => () => page(`How close did the ${what} come to that feeling?`, { picks: [['far', 'Far from it'], ['partly', 'Partly'], ['close', 'Close'], ['showed', 'Not what I meant, but it showed me something']]
     .map(([v, label]) => button(label, () => save({ [what + '_close']: v }, next))) });
   const last = () => { quote.checked = false; page('Anything you want to add?', { write: true, quoting: true, buttons: [button('Finish', () => save({ note: text.value.trim(), may_quote: quote.checked, finished: true }, next), true)] }); };
@@ -2035,10 +2036,22 @@ const study = STUDY && (() => {
   return {
     first: 'poem',
     mayStart() { if ($('st-agree').checked) return true; feelNote.textContent = 'Please tick the box above first.'; $('st-agree').focus(); return false; },
-    begin() {
-      id = state.server.id; this.first = Math.random() < .5 ? 'poem' : 'flower';
-      $('st-start').hidden = true; feelForm.classList.add('done');
-      steps = [feeling, close(this.first), close(this.first === 'poem' ? 'flower' : 'poem'), last, thanks];
+    async grow(words) {
+      feelText.value = words; feelNote.textContent = ''; releaseWords(words); feelText.value = '';
+      const front = on => { $('st-start').hidden = !on; feelForm.classList.toggle('done', !on); };
+      front(false); state.from = ''; beginWaiting('');
+      aimWords(state.flowers[0].x, state.flowers[0].baseY - 2, true);
+      const coming = plantRequest(words); coming.catch(() => {});                 // a failure is dealt with below, once they have answered
+      if (felt.words !== words) felt = { words, said: await askFeeling() };        // not asked twice if the first try failed
+      ask.hidden = true; state.status = 'your flower is on its way\u2026';
+      let made; try { made = await coming; } catch (e) { front(true); failWaiting(plantError(e)); return giveBack(words); }
+      id = made.id; this.first = Math.random() < .5 ? 'poem' : 'flower';
+      for (;;) {                                                                  // the feeling is safely kept before the flower is shown
+        try { await send('POST', { feeling: felt.said, asked_first: this.first }); break; }
+        catch (e) { await new Promise(again => page('Your answer did not save. Is the connection all right?', { buttons: [button('Try again', again, true)] })); ask.hidden = true; }
+      }
+      showFlower(made, true); landWords();
+      steps = [close(this.first), close(this.first === 'poem' ? 'flower' : 'poem'), last, thanks];
       timer = setInterval(() => { if (state.t >= PH.breathe) { clearInterval(timer); next(); } }, 300);          // when the flower is open and the poem is all there
     },
   };

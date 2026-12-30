@@ -13,6 +13,7 @@ DATABASE_URL falls back to local SQLite when unset.
 postgres:// is normalized to postgresql:// for Neon/Railway compatibility.
 """
 
+import hmac
 import json
 import os
 import random
@@ -287,7 +288,14 @@ def get_flower(flower_id: str):
 
 @app.post("/api/flowers/cleanup")
 def cleanup():
-    """Hard-delete any row where age_progress >= 1.0. Intended for Railway cron."""
+    """Hard-delete any row where age_progress >= 1.0, the person's words included. There is no undo.
+
+    Needs the header "X-Cleanup-Token" to match CLEANUP_TOKEN. With no CLEANUP_TOKEN set, it is closed to everyone.
+    """
+    expected = os.environ.get("CLEANUP_TOKEN", "").strip()
+    given = request.headers.get("X-Cleanup-Token", "")
+    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+        return jsonify({"error": "Not allowed"}), 403
     all_flowers = Flower.query.all()
     deleted = 0
     for f in all_flowers:

@@ -60,7 +60,7 @@ To point it at Railway, add before the importmap:
 | POST | `/api/create-bloom` | Run LLaMA + FLUX pipeline |
 | GET | `/api/flowers` | All live flowers |
 | GET | `/api/flowers/<id>` | Single flower |
-| POST | `/api/flowers/cleanup` | Delete dead flowers (Railway cron) |
+| POST | `/api/flowers/cleanup` | Permanently delete dead flowers and their words. Needs the `X-Cleanup-Token` header to match `CLEANUP_TOKEN`; closed when that is unset |
 
 ## Art direction
 

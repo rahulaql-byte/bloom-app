@@ -48,6 +48,23 @@ class Privacy(unittest.TestCase):
             if "v2" in create:
                 self.assertEqual(made.get_json()["spec"], DRAWING)          # everything the page draws with is still there
 
+    def test_cleanup_is_closed_without_the_right_token(self):
+        with bloom.app.app_context():
+            dead = bloom.Flower(emotion_text=WORDS, haiku="a", flower_image_url="", position_x=0, position_y=0, position_z=0, max_age_hours=0.0001, created_at=bloom.datetime(2020, 1, 1, tzinfo=bloom.timezone.utc))
+            bloom.db.session.add(dead)
+            bloom.db.session.commit()
+            dead_id = dead.id
+
+        def call(setting, headers=None):
+            with mock.patch.dict(os.environ, {"CLEANUP_TOKEN": setting}):
+                reply = self.client.post("/api/flowers/cleanup", headers=headers or {})
+            with bloom.app.app_context():
+                return reply.status_code, bloom.db.session.get(bloom.Flower, dead_id) is not None
+
+        for setting, headers in (("", None), ("", {"X-Cleanup-Token": ""}), ("right", None), ("right", {"X-Cleanup-Token": "wrong"}), ("right", {"X-Cleanup-Token": "\u00e9"})):
+            self.assertEqual(call(setting, headers), (403, True))
+        self.assertEqual(call("right", {"X-Cleanup-Token": "right"}), (200, False))
+
 
 def tearDownModule():
     with bloom.app.app_context():

@@ -11,6 +11,8 @@ Run from bloom-backend (needs REPLICATE_API_TOKEN in .env; it is never printed o
     python tools/compare_models.py                 write 3 sentences; 9 calls with today's model
     python tools/compare_models.py                 again: fills in anything that failed, at no cost for the rest
     python tools/compare_models.py --new           write different sentences
+    python tools/compare_models.py --repeat 5      one sentence, five flowers each way, all mixed together (11 calls):
+                                                   does the AI see the same thing twice? Kept apart in compare-out/repeat
     python tools/compare_models.py --dry-run       made-up answers, no key, no cost
     python tools/compare_models.py --models all --prompts current,new      more models and both haiku prompts (many more calls)
 """
@@ -21,9 +23,11 @@ import html
 import json
 import os
 import random
+import re
 import sys
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -85,7 +89,7 @@ def ask(model: str, prompt: str, system: str = "", temperature: float = 0.7, sho
 
 
 def pretend(model: str, prompt: str, system: str = "", temperature: float = 0.7, short: bool = False) -> str:
-    rnd = random.Random(model + prompt)
+    rnd = random.Random(model + prompt + str(getattr(job, "turn", 0) or ""))
     if short:
         return "made-up line one\na made-up second line here\nmade-up line three"
     colour = lambda: "#%06x" % rnd.randrange(0x303030, 0xE0E0E0)  # noqa: E731
@@ -140,28 +144,46 @@ def write_sentences(n: int) -> list[str]:
     return mine
 
 
-def make_flower(model: str, which: str, kind: str, words: str, poem: list[str]) -> dict:
-    job.model = model
+SMALL_WORDS = set("about after along amid amidst and are but for from has hint his her into its like more not over sense that the their them then there these they this through too undertones was were while with within".split())
+
+
+def came_back(flowers: list[dict]) -> list[dict]:
+    """For each way of asking: which words, species and petal colours turned up again across repeats. Counted, not judged."""
+    groups: dict[str, list[dict]] = {}
+    for f in flowers:
+        groups.setdefault(f["who"], []).append(f)
+    out = []
+    for who, group in sorted(groups.items()):
+        said = Counter(w for f in group for w in set(re.findall(r"[^\W\d_]{3,}", (f["read"] or "").lower())) - SMALL_WORDS)
+        species = Counter(f["spec"]["flower"]["species"] for f in group if f["spec"]["flower"].get("species"))
+        out.append({"who": who, "of": len(group), "words": [[w, n] for w, n in said.most_common() if n > 1], "species": species.most_common(),
+                    "colours": [[f["spec"]["flower"]["palette"][k] for k in ("secondary", "primary")] for f in group]})
+    return out
+
+
+def make_flower(model: str, which: str, kind: str, words: str, poem: list[str], turn: int = 0) -> dict:
+    job.model, job.turn = model, turn
     if kind == "open":
         spec = flower_spec.generate_open_flower(words, "\n".join(poem))
         spec["made"]["model"] = model
     else:
         spec = flower_spec.generate_flower_spec(words, "\n".join(poem))
-    return {"model": model, "prompt": which, "kind": kind, "words": words, "poem": poem, "spec": spec}
+    return {"model": model, "prompt": which, "kind": kind, "words": words, "poem": poem, "spec": spec, "turn": turn}
 
 
 def report(results: list[dict], missing: list[tuple], sentences: list[str], out: Path, dry: bool) -> Path:
     cases = []
     for words in sentences:
         mine = [r for r in results if r["words"] == words]
-        flowers = [{"id": f'{r["model"]}|{r["prompt"]}|{r["kind"]}', "who": f'{r["kind"]} flower \u00b7 {r["model"]}' + (f' \u00b7 {r["prompt"]} haiku prompt' if r["prompt"] != "current" else ""),
+        flowers = [{"id": f'{r["model"]}|{r["prompt"]}|{r["kind"]}' + (f'|{r["turn"]}' if r.get("turn") else ""), "who": f'{r["kind"]} flower \u00b7 {r["model"]}' + (f' \u00b7 {r["prompt"]} haiku prompt' if r["prompt"] != "current" else ""),
                     "spec": {k: r["spec"][k] for k in ("schema", "seed", "flower")}, "read": r["spec"]["interpretation"]["summary"], "why": r["spec"]["rationale"]} for r in mine]
         poems = {f'{r["model"]}|{r["prompt"]}|haiku': {"id": f'{r["model"]}|{r["prompt"]}|haiku', "who": f'haiku \u00b7 {r["model"]} \u00b7 {r["prompt"]} prompt', "poem": r["poem"]} for r in mine}
         poems = list(poems.values())
         random.Random(words).shuffle(flowers)
         random.Random(words).shuffle(poems)
         if mine:
-            cases.append({"words": words, "flowers": flowers, "poems": poems, "missing": [why for w, why in missing if w == words]})
+            cases.append({"words": words, "flowers": flowers, "poems": poems, "missing": [why for w, why in missing if w == words],
+                          "again": came_back(flowers) if any(r.get("turn") for r in mine) else []})
     data = json.dumps(cases, ensure_ascii=False).replace("<", "\\u003c")
     page = os.path.relpath(ROOT.parent / "bloom-frontend" / "index.html", out).replace(os.sep, "/")
     notice = "<p class=dry>Dry run: every poem and flower here is made up. It only shows that the page works.</p>" if dry else ""
@@ -196,11 +218,14 @@ function draw(){
  c.flowers.forEach((x,n)=>f.append(el("article",{},flower(x,n+1),el("div",{className:"t"},rate(c,x)))));if(c.missing.length)f.append(note(c.missing.length+" flower could not be drawn. The last page says why."));c.poems.forEach(x=>p.append(el("article",{},el("div",{className:"t"},lines(x),rate(c,x)))));
  app.append(note("You meant: "+S.meant[c.words]),el("h2",{textContent:"How close is each flower to what you meant?"}),f,el("h2",{textContent:"And the haiku?"}),p,
   el("nav",{},el("button",{textContent:"Back",disabled:!i,onclick:()=>go(i-1)}),el("button",{className:"go",textContent:i<D.length-1?"Next sentence":"Show what the AI assumed",onclick:()=>go(i+1)})))}
+function again(c){if(!c.again.length)return[];const sw=k=>{const d=el("span");d.style.cssText=`display:inline-block;width:44px;height:28px;border-radius:8px;margin-right:6px;background:linear-gradient(90deg,${k[0]},${k[1]})`;return d};
+ return[el("h2",{textContent:"What came back when asked again"}),el("div",{className:"g"},...c.again.map(a=>el("article",{},el("div",{className:"t"},note(a.who+" \u00b7 "+a.of+" times"),
+  el("p",{className:"p"},...(a.words.length?a.words.map(([w,n])=>el("span",{textContent:`${w}: ${n} of ${a.of}`})):[el("span",{textContent:"No word came back."})])),note(a.species.length?"Species: "+a.species.map(([w,n])=>w+" "+n).join(", "):"No species: it shapes each flower itself."),el("div",{},...a.colours.map(sw))))))]}
 function end(){const T={};D.forEach(c=>[...c.flowers,...c.poems].forEach(x=>{const t=T[x.who]??=[0,0,0,0],v=S.how[id(c,x)];if(v!==undefined)t[v]++}));
  app.replaceChildren(el("h1",{textContent:"What you meant, and what the AI assumed"}));
  D.forEach(c=>{const g=el("div",{className:"g"}),mark=x=>HOW[S.how[id(c,x)]]||"not answered";
-  c.flowers.forEach((x,n)=>g.append(el("article",{},flower(x,n+1),el("div",{className:"t"},note(x.who),el("p",{className:"p",textContent:x.read||"(it gave no reading)"}),note(x.why),note("You said: "+mark(x))))));
-  c.poems.forEach(x=>g.append(el("article",{},el("div",{className:"t"},note(x.who),lines(x),note("You said: "+mark(x))))));app.append(said(c),note("You meant: "+(S.meant[c.words]||"not written")),g,...c.missing.map(m=>note("Missing: "+m)))});
+  [...c.flowers].sort((a,b)=>a.who<b.who?-1:a.who>b.who?1:0).forEach((x,n)=>g.append(el("article",{},flower(x,n+1),el("div",{className:"t"},note(x.who),el("p",{className:"p",textContent:x.read||"(it gave no reading)"}),note(x.why),note("You said: "+mark(x))))));
+  c.poems.forEach(x=>g.append(el("article",{},el("div",{className:"t"},note(x.who),lines(x),note("You said: "+mark(x))))));app.append(said(c),note("You meant: "+(S.meant[c.words]||"not written")),...again(c),g,...c.missing.map(m=>note("Missing: "+m)))});
  app.append(el("h2",{textContent:"Your answers, counted"}),el("table",{},el("tr",{},...["Made by",...HOW].map(h=>el("th",{textContent:h}))),...Object.entries(T).map(([w,t])=>el("tr",{},...[w,...t].map(v=>el("td",{textContent:v}))))),el("button",{textContent:"Back to the sentences",onclick:()=>go(0)}))}
 draw()</script></html>"""
 
@@ -208,13 +233,20 @@ draw()</script></html>"""
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--n", type=int, default=3, help="how many sentences to write")
+    ap.add_argument("--n", type=int, help="how many sentences to write (3, or 1 with --repeat)")
+    ap.add_argument("--repeat", type=int, default=1, help="how many flowers to make each way for the same sentence")
     ap.add_argument("--new", action="store_true", help="write new sentences instead of using your last ones")
     ap.add_argument("--models", default=LIVE, help='names on Replicate, or "all" for the built-in list')
     ap.add_argument("--prompts", default="current", help="current, new")
     ap.add_argument("--flowers", default="guided,open", help="guided, open")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
+    if not 1 <= a.repeat <= 20:
+        ap.error("--repeat takes 1 to 20")
+    again = a.repeat > 1
+    a.n = a.n or (1 if again else 3)
+    if again:
+        flower_spec._OPEN_TEMPERATURE = 0.8  # the guided flower's setting, so neither side varies more just because it was told to
     for stream in (sys.stdin, sys.stdout):  # Git Bash on Windows sends UTF-8 while Python may expect something else
         if hasattr(stream, "reconfigure") and not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -232,7 +264,7 @@ def main() -> int:
 
     flower_spec._call_open = lambda prompt: call(job.model, prompt, system=flower_spec._open_prompt(), temperature=flower_spec._OPEN_TEMPERATURE)
 
-    out = (a.out or ROOT / "compare-out" / ("dry-run" if a.dry_run else "real")).resolve()
+    out = (a.out or ROOT / "compare-out" / (("dry-run-repeat" if again else "dry-run") if a.dry_run else ("repeat" if again else "real"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
     kept_sentences = out / "sentences.json"
     if a.dry_run and not a.new:
@@ -259,12 +291,12 @@ def main() -> int:
     def haiku(m, p, w):
         return keep(("haiku", m, PROMPTS[p], w), lambda: clean(call(m, PROMPTS[p].replace("{emotion_text}", w), short=True)))
 
-    def flower(m, p, k, w, poem):
+    def flower(m, p, k, w, poem, turn):
         system = flower_spec._open_prompt() if k == "open" else flower_spec._system_prompt()
-        return keep((m, PROMPTS[p], k, system, w, "\n".join(poem)), lambda: make_flower(m, p, k, w, poem))
+        return keep((m, PROMPTS[p], k, system, w, "\n".join(poem), *([f"turn {turn}"] if turn else [])), lambda: make_flower(m, p, k, w, poem, turn))
 
     wanted = [(m, p, w) for w in sentences for m in models for p in prompts]
-    print(f"About {len(wanted) * (1 + len(kinds))} model calls, fewer if some are already done. This can take a few minutes.")
+    print(f"About {len(wanted) * (1 + len(kinds) * a.repeat)} model calls, fewer if some are already done. This can take a few minutes.")
     done, failed, missing = [], 0, []
     problems = out / "problems.json"
     problems.unlink(missing_ok=True)
@@ -275,7 +307,7 @@ def main() -> int:
         for t, f in [(t, pool.submit(haiku, *t)) for t in wanted]:
             try:
                 poem = f.result()
-                flowers += [((t[0], t[1], k), pool.submit(flower, t[0], t[1], k, t[2], poem), t[2]) for k in kinds]
+                flowers += [((t[0], t[1], k), pool.submit(flower, t[0], t[1], k, t[2], poem, i), t[2]) for i in range(a.repeat) for k in kinds]
             except Exception as exc:
                 failed += 1
                 print(f"  haiku failed ({t[0]}): {str(exc)[:160]}")
